@@ -1,7 +1,11 @@
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IPC_INVOKE, type DockerItem, type WorktreeItem } from '@shared/contracts';
 import type { AgentCallOptions, AuthState, SummaryAgent } from '../../agent/agent-host-client';
 import type { SummaryRow } from '../../cache/cache-store';
+import { checkSummaryRoot, type SummaryRootCheck } from '@node/git/summary-root';
 import { IpcError } from '../../ipc/gateway';
 import { registerSummaryHandlers } from '../../ipc/summary-handlers';
 import { ScanRegistry, type RegisteredItem } from '../../scan/scan-registry';
@@ -159,7 +163,14 @@ let clock: number;
 let registry: ScanRegistry;
 let autoGenerate: boolean;
 
-function build(agent: SummaryAgent, extra: { jobTimeoutMs?: number; concurrency?: number } = {}) {
+function build(
+  agent: SummaryAgent,
+  extra: {
+    jobTimeoutMs?: number;
+    concurrency?: number;
+    checkWorktreeRoot?: (item: WorktreeItem) => Promise<SummaryRootCheck>;
+  } = {},
+) {
   const store = makeCache();
   const service: SummaryService = createSummaryService({
     registry,
@@ -167,6 +178,8 @@ function build(agent: SummaryAgent, extra: { jobTimeoutMs?: number; concurrency?
     settings: { get: () => ({ summaryAutoGenerate: autoGenerate }) },
     agent,
     now: () => clock,
+    // The fixture paths are not on disk; the real check has its own tests below.
+    checkWorktreeRoot: () => Promise.resolve({ ok: true }),
     ...extra,
   });
   return { service, store };
@@ -409,6 +422,94 @@ describe('auth:status', () => {
       authStatus: () => Promise.reject(new IpcError('AGENT_UNAVAILABLE', 'down')),
     });
     expect(await service.authStatus()).toEqual({ state: 'unavailable' });
+  });
+});
+
+describe('summary root check (security: untrusted worktree list)', () => {
+  let base = '';
+
+  beforeEach(async () => {
+    vi.useRealTimers();
+    base = await realpath(await mkdtemp(path.join(tmpdir(), 'cdu-summary-root-')));
+  });
+
+  afterEach(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  function entryAt(dir: string, flags: Partial<WorktreeItem['flags']> = {}): RegisteredItem {
+    const entry = wt(dir, 'sha-root');
+    if (entry.kind !== 'worktree') throw new Error('unreachable');
+    entry.item = { ...entry.item, flags: { ...entry.item.flags, ...flags } };
+    return entry;
+  }
+
+  it.each([
+    ['missing', { missing: true }],
+    ['prunable', { prunable: true }],
+  ] as const)('refuses a %s worktree before any agent call', async (_name, flags) => {
+    const dir = path.join(base, 'wt');
+    await mkdir(dir);
+    await writeFile(path.join(dir, '.git'), 'gitdir: /somewhere\n');
+    registry.replace([entryAt(dir, flags)]);
+    const fake = makeAgent();
+    const { service } = build(fake.agent, { checkWorktreeRoot: checkSummaryRoot });
+    expect(await service.get(`wt:${dir}`)).toEqual({
+      state: 'unavailable',
+      reason: 'not_summarizable',
+    });
+    expect(await service.regenerate(`wt:${dir}`)).toEqual({
+      state: 'unavailable',
+      reason: 'not_summarizable',
+    });
+    expect(fake.calls.worktree).toBe(0);
+    expect(fake.calls.auth).toBe(0);
+  });
+
+  it('refuses a "worktree" with no .git of its own (e.g. a listed ~/.aws)', async () => {
+    const dir = path.join(base, '.aws');
+    await mkdir(dir);
+    await writeFile(path.join(dir, 'credentials'), 'aws_secret_access_key=x\n');
+    registry.replace([entryAt(dir)]);
+    const fake = makeAgent();
+    const { service } = build(fake.agent, { checkWorktreeRoot: checkSummaryRoot });
+    expect(await service.get(`wt:${dir}`)).toMatchObject({ reason: 'not_summarizable' });
+    expect(fake.calls.worktree).toBe(0);
+  });
+
+  it('generates for a linked worktree with a .git file', async () => {
+    const dir = path.join(base, 'linked');
+    await mkdir(dir);
+    await writeFile(path.join(dir, '.git'), 'gitdir: /somewhere\n');
+    registry.replace([entryAt(dir)]);
+    const fake = makeAgent();
+    const { service } = build(fake.agent, { checkWorktreeRoot: checkSummaryRoot });
+    expect(await service.get(`wt:${dir}`)).toMatchObject({ state: 'ready' });
+    expect(fake.calls.worktree).toBe(1);
+  });
+
+  it('checkSummaryRoot: primary needs a .git dir or file, linked a .git file, never a symlink', async () => {
+    const primary = path.join(base, 'primary');
+    await mkdir(path.join(primary, '.git'), { recursive: true });
+    expect(
+      await checkSummaryRoot(entryAt(primary, { primary: true }).item as WorktreeItem),
+    ).toEqual({
+      ok: true,
+    });
+    // A linked worktree whose .git is a directory is not what git creates.
+    expect((await checkSummaryRoot(entryAt(primary).item as WorktreeItem)).ok).toBe(false);
+
+    const linked = path.join(base, 'via-link');
+    await mkdir(linked);
+    await symlink(path.join(primary, '.git'), path.join(linked, '.git'));
+    expect(
+      (await checkSummaryRoot(entryAt(linked, { primary: true }).item as WorktreeItem)).ok,
+    ).toBe(false);
+
+    expect((await checkSummaryRoot(entryAt(path.join(base, 'nope')).item as WorktreeItem)).ok).toBe(
+      false,
+    );
+    expect((await checkSummaryRoot(entryAt('relative/path').item as WorktreeItem)).ok).toBe(false);
   });
 });
 

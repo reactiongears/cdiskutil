@@ -30,6 +30,7 @@ const UNAVAILABLE_COPY: Record<UnavailableReason, string> = {
   disabled: 'Summaries are turned off.',
   agent_unavailable: "Claude isn't available right now.",
   failed: "The summary couldn't be generated.",
+  not_summarizable: "No summary: this worktree's folder is missing or isn't a git checkout.",
 };
 
 const REGENERABLE: ReadonlySet<UnavailableReason> = new Set(['failed', 'agent_unavailable']);

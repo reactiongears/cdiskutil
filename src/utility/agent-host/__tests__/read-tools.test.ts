@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -14,11 +15,13 @@ import {
   GREP_PATTERN_MAX,
   grepScoped,
   isDeniedRelPath,
+  isProtectedRoot,
   READ_MAX_BYTES,
   READ_MAX_LINES,
   READ_TOOLS_SERVER_NAME,
   readFileScoped,
   ReadToolError,
+  resolveInsideRoot,
   type GitRead,
 } from '../read-tools';
 
@@ -212,6 +215,103 @@ describe('grep', () => {
     expect(matches).toHaveLength(GREP_MAX_MATCHES);
     expect(truncated).toBe(true);
   });
+});
+
+describe('root policy (untrusted worktree list)', () => {
+  // A fake home under the temp dir stands in for the user's home (policy.home).
+  let home = '';
+  beforeAll(async () => {
+    home = path.join(base, 'home');
+    for (const dir of ['.aws', '.ssh', '.gnupg', 'Library/Keychains', 'code/wt']) {
+      await mkdir(path.join(home, dir), { recursive: true });
+    }
+    await writeFile(path.join(home, '.aws', 'credentials'), 'aws_secret_access_key=SECRET\n');
+    await writeFile(path.join(home, '.ssh', 'known_hosts'), 'SECRET host\n');
+    await writeFile(path.join(home, 'code', 'wt', 'README.md'), '# fine\n');
+    await mkdir(path.join(base, 'elsewhere', '.gnupg', 'wt'), { recursive: true });
+    await writeFile(path.join(base, 'elsewhere', '.gnupg', 'wt', 'README.md'), '# no\n');
+  });
+
+  it.each([
+    ['~/.aws', '.aws'],
+    ['~/.ssh', '.ssh'],
+    ['~/.gnupg', '.gnupg'],
+    ['~/Library/Keychains', 'Library/Keychains'],
+    ['the home itself', ''],
+  ])('refuses a root at %s for read_file, grep and git_log', async (_name, sub) => {
+    const r = path.join(home, sub);
+    const policy = { home };
+    const file = sub === '.aws' ? 'credentials' : 'README.md';
+    expect(await rejects(readFileScoped(r, { path: file }, policy))).toBe(
+      'worktree root is not readable by policy',
+    );
+    expect(await rejects(grepScoped(r, { pattern: 'SECRET' }, Date.now, policy))).toBe(
+      'worktree root is not readable by policy',
+    );
+    const gitRead = vi.fn<GitRead>();
+    expect(await rejects(gitLogScoped(r, '/usr/bin/git', gitRead, policy))).toBe(
+      'worktree root is not readable by policy',
+    );
+    expect(gitRead).not.toHaveBeenCalled();
+  });
+
+  it('refuses an ancestor of the home and /, and the real OS home', async () => {
+    expect(await isProtectedRoot(base, { home })).toBe(true);
+    expect(await isProtectedRoot('/')).toBe(true);
+    expect(await isProtectedRoot(await realpath(homedir()))).toBe(true);
+    expect(await rejects(readFileScoped(base, { path: 'outside/secret.txt' }, { home }))).toBe(
+      'worktree root is not readable by policy',
+    );
+  });
+
+  it('refuses a ~/.aws root even in another letter case', async () => {
+    expect(await isProtectedRoot(path.join(home, '.AWS'), { home })).toBe(true);
+  });
+
+  it('still serves a normal worktree under the home', async () => {
+    const r = path.join(home, 'code', 'wt');
+    expect(await isProtectedRoot(r, { home })).toBe(false);
+    expect(await readFileScoped(r, { path: 'README.md' }, { home })).toContain('# fine');
+  });
+
+  it('applies the denylist to the full absolute realpath, not only below the root', async () => {
+    // No home relation at all: the .gnupg segment sits above the root.
+    const r = path.join(base, 'elsewhere', '.gnupg', 'wt');
+    expect(await rejects(readFileScoped(r, { path: 'README.md' }))).toBe(
+      'worktree root is not readable by policy',
+    );
+    expect(await rejects(resolveInsideRoot(r, '.'))).toBe(
+      'worktree root is not readable by policy',
+    );
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('FIFOs (never block a libuv thread)', () => {
+  let fifoRoot = '';
+  beforeAll(async () => {
+    fifoRoot = path.join(base, 'fifo-wt');
+    await mkdir(path.join(fifoRoot, 'docs'), { recursive: true });
+    await writeFile(path.join(fifoRoot, 'docs', 'ok.md'), 'NEEDLE in a file\n');
+    // Named like a file the model will certainly ask for.
+    execFileSync('mkfifo', [path.join(fifoRoot, 'README.md')]);
+    execFileSync('mkfifo', [path.join(fifoRoot, 'docs', 'pipe.md')]);
+  });
+
+  it('read_file refuses a FIFO at once instead of waiting for a writer', async () => {
+    const started = Date.now();
+    expect(await rejects(readFileScoped(fifoRoot, { path: 'README.md' }))).toBe(
+      'not a readable regular file',
+    );
+    expect(Date.now() - started).toBeLessThan(2000);
+  }, 5000);
+
+  it('grep refuses a FIFO search path and skips FIFOs while walking', async () => {
+    expect(await rejects(grepScoped(fifoRoot, { pattern: 'x', path: 'README.md' }))).toBe(
+      'not a file or directory',
+    );
+    const res = await grepScoped(fifoRoot, { pattern: 'NEEDLE' });
+    expect(res.matches).toEqual(['docs/ok.md:1: NEEDLE in a file']);
+  }, 5000);
 });
 
 describe('git_log', () => {

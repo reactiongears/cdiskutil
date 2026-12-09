@@ -1,17 +1,23 @@
 // Scoped read tools for the summary session (spec 5.3): an in-process MCP server with
 // read_file, grep and git_log. Every call gets the worktree root explicitly and re-checks it.
 //
+// - Root: refused when it is /, the home directory or an ancestor of it, or inside ~/.ssh,
+//   ~/.aws, ~/.gnupg or ~/Library/Keychains, or when its own realpath hits the denylist. The root
+//   comes from `git worktree list` in a repository that may be hostile, so the root itself is
+//   never trusted (main and the session also refuse missing, prunable and .git-less roots).
 // - Paths: lexical containment, then realpath containment (prefix plus separator), then the
-//   denylist on both the requested and the resolved relative path. Files open with O_NOFOLLOW
-//   and must be regular files.
+//   denylist on the requested and resolved relative path AND on the full absolute realpath.
+//   Files open with O_NOFOLLOW | O_NONBLOCK (a FIFO must never block a libuv thread) and must be
+//   regular files (fstat right after open, before any read).
 // - Denylist (case-insensitive, macOS volumes usually are): any `.git`, `.ssh`, `.aws` or `.gnupg`
 //   segment; basenames `.env*`, `.npmrc`, `.netrc`, `.git-credentials`, `id_*`, `*.pem`, `*.key`
 //   and a few more key stores. grep uses the same filter and never follows symlinks.
 // - grep is in-process and literal only (no regex, so no ReDoS), with a length-capped pattern.
 // - git_log is one fixed argv through runRead (hardened env and flags); no -p, --stat or %G.
 // - Output is capped (bytes and lines) and wrapped as untrusted data.
-import { constants as fsConstants } from 'node:fs';
+import { constants as fsConstants, type Stats } from 'node:fs';
 import { open, readdir, realpath } from 'node:fs/promises';
+import { homedir, userInfo } from 'node:os';
 import path from 'node:path';
 import {
   createSdkMcpServer,
@@ -74,6 +80,21 @@ const DENIED_BASENAMES = new Set([
 const DENIED_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx'];
 const BINARY_SNIFF_BYTES = 8000;
 
+/**
+ * Every open: read only, never through a symlink, never blocking. O_NONBLOCK makes opening a
+ * FIFO return at once (a blocking open waits for a writer forever and pins a libuv thread); the
+ * fstat that follows then rejects anything that is not a regular file before a read.
+ */
+const OPEN_FLAGS = fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK;
+
+/** Directories under a home directory that can never be a worktree root (or contain one). */
+const PROTECTED_HOME_DIRS = ['.ssh', '.aws', '.gnupg', path.join('Library', 'Keychains')];
+
+/** Optional policy input: the user's home (the agent host config), checked with the OS one. */
+export interface RootPolicy {
+  home?: string;
+}
+
 /** Thrown for any refusal; the message is safe to show the model (no absolute paths). */
 export class ReadToolError extends Error {
   constructor(message: string) {
@@ -82,7 +103,11 @@ export class ReadToolError extends Error {
   }
 }
 
-/** True when a path relative to the worktree root must never be read or searched. */
+/**
+ * True when a path must never be read or searched. Works on a path relative to the worktree root
+ * and on an absolute realpath alike: every segment is checked, the basename against the file
+ * patterns.
+ */
 export function isDeniedRelPath(rel: string): boolean {
   const segments = rel.split(/[\\/]+/).filter((s) => s.length > 0 && s !== '.');
   for (const raw of segments) {
@@ -100,7 +125,51 @@ function isInside(root: string, p: string): boolean {
   return p === root || p.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
 }
 
-async function realRoot(root: string): Promise<string> {
+/** Case-insensitive containment (macOS volumes usually are case-insensitive). */
+function isInsideFolded(root: string, p: string): boolean {
+  return isInside(root.toLowerCase(), p.toLowerCase());
+}
+
+/** The home directories to protect: the policy's, $HOME and the account's, lexical and real. */
+async function protectedHomes(policy: RootPolicy): Promise<string[]> {
+  const raw: string[] = [];
+  if (policy.home !== undefined) raw.push(policy.home);
+  try {
+    raw.push(homedir());
+  } catch {
+    // no HOME
+  }
+  try {
+    raw.push(userInfo().homedir);
+  } catch {
+    // no passwd entry
+  }
+  const out = new Set<string>();
+  for (const h of raw) {
+    if (typeof h !== 'string' || !path.isAbsolute(h) || h.includes('\0')) continue;
+    out.add(path.resolve(h));
+    try {
+      out.add(await realpath(h));
+    } catch {
+      // a home that does not exist still counts lexically
+    }
+  }
+  return [...out];
+}
+
+/** True when a real root is the home directory, an ancestor of it, or inside a key store. */
+export async function isProtectedRoot(rootReal: string, policy: RootPolicy = {}): Promise<boolean> {
+  if (rootReal === path.parse(rootReal).root) return true;
+  for (const home of await protectedHomes(policy)) {
+    if (isInsideFolded(rootReal, home)) return true;
+    if (PROTECTED_HOME_DIRS.some((dir) => isInsideFolded(path.join(home, dir), rootReal))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function realRoot(root: string, policy: RootPolicy = {}): Promise<string> {
   if (typeof root !== 'string' || !path.isAbsolute(root) || root.includes('\0')) {
     throw new ReadToolError('invalid worktree root');
   }
@@ -111,6 +180,9 @@ async function realRoot(root: string): Promise<string> {
     throw new ReadToolError('worktree root is not readable');
   }
   if (real === path.parse(real).root) throw new ReadToolError('invalid worktree root');
+  if (isDeniedRelPath(real) || (await isProtectedRoot(real, policy))) {
+    throw new ReadToolError('worktree root is not readable by policy');
+  }
   return real;
 }
 
@@ -125,8 +197,12 @@ export interface ResolvedPath {
  * Resolves `requested` (relative to the root, or absolute inside it) and enforces containment
  * and the denylist on both the lexical and the resolved path.
  */
-export async function resolveInsideRoot(root: string, requested: string): Promise<ResolvedPath> {
-  const rootReal = await realRoot(root);
+export async function resolveInsideRoot(
+  root: string,
+  requested: string,
+  policy: RootPolicy = {},
+): Promise<ResolvedPath> {
+  const rootReal = await realRoot(root, policy);
   if (typeof requested !== 'string' || requested.length > 4096 || requested.includes('\0')) {
     throw new ReadToolError('invalid path');
   }
@@ -153,18 +229,20 @@ export async function resolveInsideRoot(root: string, requested: string): Promis
   }
   if (!isInside(rootReal, real)) throw new ReadToolError('path resolves outside the worktree');
   const rel = path.relative(rootReal, real);
-  if (isDeniedRelPath(rel)) throw new ReadToolError('path is not readable by policy');
+  if (isDeniedRelPath(rel) || isDeniedRelPath(real)) {
+    throw new ReadToolError('path is not readable by policy');
+  }
   return { rootReal, real, rel };
 }
 
-/** Reads at most `maxBytes` from a regular file opened with O_NOFOLLOW. */
+/** Reads at most `maxBytes` from a regular file opened with O_NOFOLLOW | O_NONBLOCK. */
 async function readCapped(
   file: string,
   maxBytes: number,
 ): Promise<{ data: Buffer; size: number } | null> {
   let handle;
   try {
-    handle = await open(file, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+    handle = await open(file, OPEN_FLAGS);
   } catch {
     return null;
   }
@@ -180,6 +258,23 @@ async function readCapped(
       off += bytesRead;
     }
     return { data: buf.subarray(0, off), size: st.size };
+  } finally {
+    await handle.close();
+  }
+}
+
+/** fstat of `file` opened with OPEN_FLAGS (never blocks, never follows a symlink); null on error. */
+async function statOpened(file: string): Promise<Stats | null> {
+  let handle;
+  try {
+    handle = await open(file, OPEN_FLAGS);
+  } catch {
+    return null;
+  }
+  try {
+    return await handle.stat();
+  } catch {
+    return null;
   } finally {
     await handle.close();
   }
@@ -205,8 +300,12 @@ export interface ReadFileArgs {
 }
 
 /** read_file: returns the text (capped), or throws ReadToolError. */
-export async function readFileScoped(root: string, args: ReadFileArgs): Promise<string> {
-  const resolved = await resolveInsideRoot(root, args.path);
+export async function readFileScoped(
+  root: string,
+  args: ReadFileArgs,
+  policy: RootPolicy = {},
+): Promise<string> {
+  const resolved = await resolveInsideRoot(root, args.path, policy);
   const read = await readCapped(resolved.real, READ_SCAN_BYTES);
   if (read === null) throw new ReadToolError('not a readable regular file');
   if (isBinary(read.data)) return `${resolved.rel}: binary file, not shown`;
@@ -239,6 +338,7 @@ export async function grepScoped(
   root: string,
   args: GrepArgs,
   now: () => number = Date.now,
+  policy: RootPolicy = {},
 ): Promise<GrepResult> {
   if (typeof args.pattern !== 'string' || args.pattern.length === 0) {
     throw new ReadToolError('pattern is empty');
@@ -246,7 +346,7 @@ export async function grepScoped(
   if (args.pattern.length > GREP_PATTERN_MAX || args.pattern.includes('\0')) {
     throw new ReadToolError(`pattern must be at most ${GREP_PATTERN_MAX} characters`);
   }
-  const resolved = await resolveInsideRoot(root, args.path ?? '.');
+  const resolved = await resolveInsideRoot(root, args.path ?? '.', policy);
   const ignoreCase = args.ignore_case === true;
   const needle = ignoreCase ? args.pattern.toLowerCase() : args.pattern;
   const deadline = now() + GREP_TIME_BUDGET_MS;
@@ -276,11 +376,7 @@ export async function grepScoped(
     return true;
   };
 
-  const handle = await open(resolved.real, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW).catch(
-    () => null,
-  );
-  const st = handle ? await handle.stat() : null;
-  await handle?.close();
+  const st = await statOpened(resolved.real);
   if (st === null) throw new ReadToolError('path not found');
   if (st.isFile()) {
     await scanFile(resolved.real, resolved.rel);
@@ -306,7 +402,9 @@ export async function grepScoped(
     for (const entry of entries) {
       const abs = path.join(dir, entry.name);
       const rel = path.relative(resolved.rootReal, abs);
-      if (!isInside(resolved.rootReal, abs) || isDeniedRelPath(rel)) continue;
+      if (!isInside(resolved.rootReal, abs) || isDeniedRelPath(rel) || isDeniedRelPath(abs)) {
+        continue;
+      }
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (entry.name === 'node_modules') continue;
@@ -333,9 +431,10 @@ export async function gitLogScoped(
   root: string,
   gitPath: string | null,
   gitRead: GitRead = defaultGitRead,
+  policy: RootPolicy = {},
 ): Promise<string> {
   if (gitPath === null) throw new ReadToolError('git is not available');
-  const rootReal = await realRoot(root);
+  const rootReal = await realRoot(root, policy);
   const result = await gitRead(gitLogArgv(rootReal), {
     binaryPath: gitPath,
     timeoutMs: GIT_LOG_TIMEOUT_MS,
@@ -365,6 +464,8 @@ export interface ReadToolsContext {
   root: string;
   gitPath: string | null;
   gitRead?: GitRead;
+  /** The user's home (agent host config); protected together with the OS-reported one. */
+  home?: string;
 }
 
 /** Per-call MCP tool timeout (the SDK's per-server wall clock). */
@@ -374,6 +475,7 @@ export const READ_TOOLS_TIMEOUT_MS = 30_000;
 export function createReadToolsServer(ctx: ReadToolsContext): McpSdkServerConfigWithInstance {
   const { root, gitPath } = ctx;
   const gitRead = ctx.gitRead ?? defaultGitRead;
+  const policy: RootPolicy = ctx.home === undefined ? {} : { home: ctx.home };
   const server = createSdkMcpServer({
     name: READ_TOOLS_SERVER_NAME,
     version: '1.0.0',
@@ -389,7 +491,7 @@ export function createReadToolsServer(ctx: ReadToolsContext): McpSdkServerConfig
         },
         async (args) => {
           try {
-            return ok(await readFileScoped(root, args));
+            return ok(await readFileScoped(root, args, policy));
           } catch (err) {
             return fail(err);
           }
@@ -406,7 +508,7 @@ export function createReadToolsServer(ctx: ReadToolsContext): McpSdkServerConfig
         },
         async (args) => {
           try {
-            const { matches, truncated } = await grepScoped(root, args);
+            const { matches, truncated } = await grepScoped(root, args, Date.now, policy);
             const body = matches.length === 0 ? 'no matches' : matches.join('\n');
             return ok(wrapUntrusted('grep', truncated ? `${body}\n[truncated]` : body));
           } catch (err) {
@@ -421,7 +523,7 @@ export function createReadToolsServer(ctx: ReadToolsContext): McpSdkServerConfig
         {},
         async () => {
           try {
-            return ok(await gitLogScoped(root, gitPath, gitRead));
+            return ok(await gitLogScoped(root, gitPath, gitRead, policy));
           } catch (err) {
             return fail(err);
           }

@@ -55,7 +55,14 @@ export const SummaryStateSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('pending') }),
   z.strictObject({
     state: z.literal('unavailable'),
-    reason: z.enum(['auth_required', 'disabled', 'agent_unavailable', 'failed']),
+    /** not_summarizable: a worktree whose folder is missing, prunable or not a git checkout. */
+    reason: z.enum([
+      'auth_required',
+      'disabled',
+      'agent_unavailable',
+      'failed',
+      'not_summarizable',
+    ]),
   }),
 ]);
 export type SummaryState = z.infer<typeof SummaryStateSchema>;

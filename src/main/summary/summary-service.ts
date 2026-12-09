@@ -1,13 +1,22 @@
 // Summary service (spec 4 summary table, 5.3): what summary:get / summary:regenerate return.
 //
 // summary:get order: cached row for (itemId, fingerprint), whatever its age -> auto-generation
-// switch -> negative cache -> sign-in state -> generation. Generations run through a small queue
+// switch -> worktree root check -> negative cache -> sign-in state -> generation. The root check
+// refuses worktrees git reports as missing or prunable and roots without their own .git entry
+// (a crafted repository can list a "worktree" anywhere, e.g. ~/.aws); the agent host checks again. Generations run through a small queue
 // (concurrency 2, one job per key, a timeout per running job). A failure is remembered for a short
 // while so a failing item is not retried on every render. Rescans never regenerate: a new
 // fingerprint is simply a different key. summary:regenerate skips the cache and the negative cache.
 //
 // Never imports src/main/cleanup/** or src/main/plan/confirmation.ts (lint rule).
-import type { AgentSummary, AuthStatus, ErrorCode, SummaryState } from '@shared/contracts';
+import type {
+  AgentSummary,
+  AuthStatus,
+  ErrorCode,
+  SummaryState,
+  WorktreeItem,
+} from '@shared/contracts';
+import { checkSummaryRoot, type SummaryRootCheck } from '@node/git/summary-root';
 import type { CacheStore } from '../cache/cache-store';
 import type { SummaryAgent } from '../agent/agent-host-client';
 import { IpcError } from '../ipc/gateway';
@@ -25,6 +34,8 @@ export interface SummaryServiceOptions {
   cache: Pick<CacheStore, 'getSummary' | 'putSummary'>;
   settings: { get(): { summaryAutoGenerate: boolean } };
   agent: SummaryAgent;
+  /** Whether a worktree may root a summary session; defaults to checkSummaryRoot (real fs). */
+  checkWorktreeRoot?: (item: WorktreeItem) => Promise<SummaryRootCheck>;
   concurrency?: number;
   jobTimeoutMs?: number;
   negativeTtlMs?: number;
@@ -52,6 +63,9 @@ function reasonFor(code: ErrorCode): UnavailableReason {
     case 'AGENT_UNAVAILABLE':
     case 'TOOL_MISSING':
       return 'agent_unavailable';
+    // The agent host refused the worktree root (its own copy of the root check).
+    case 'ACTION_NOT_APPLICABLE':
+      return 'not_summarizable';
     default:
       return 'failed';
   }
@@ -69,6 +83,7 @@ export function createSummaryService(options: SummaryServiceOptions): SummarySer
   const negativeTtlMs = options.negativeTtlMs ?? SUMMARY_NEGATIVE_TTL_MS;
   const authTtlMs = options.authTtlMs ?? AUTH_CACHE_TTL_MS;
   const now = options.now ?? Date.now;
+  const checkWorktreeRoot = options.checkWorktreeRoot ?? checkSummaryRoot;
 
   const inFlight = new Map<string, Promise<SummaryState>>();
   const negative = new Map<string, NegativeEntry>();
@@ -177,6 +192,16 @@ export function createSummaryService(options: SummaryServiceOptions): SummarySer
     return `${entry.itemId}\u0000${entry.fingerprint}`;
   }
 
+  /** True when the entry is a worktree that must not root a summary session. */
+  async function refusedRoot(entry: RegisteredItem): Promise<boolean> {
+    if (entry.kind !== 'worktree') return false;
+    try {
+      return !(await checkWorktreeRoot(entry.item)).ok;
+    } catch {
+      return true;
+    }
+  }
+
   function lookup(itemId: string): RegisteredItem {
     const entry = registry.get(itemId);
     if (entry === undefined) throw new IpcError('NOT_FOUND', 'That item is not in the latest scan');
@@ -193,6 +218,7 @@ export function createSummaryService(options: SummaryServiceOptions): SummarySer
 
     const key = keyOf(entry);
     if (inFlight.has(key)) return enqueue(key, entry);
+    if (await refusedRoot(entry)) return { state: 'unavailable', reason: 'not_summarizable' };
     const failed = negative.get(key);
     if (failed !== undefined) {
       if (failed.until > now()) return { state: 'unavailable', reason: failed.reason };
@@ -209,6 +235,7 @@ export function createSummaryService(options: SummaryServiceOptions): SummarySer
     const entry = lookup(itemId);
     const key = keyOf(entry);
     if (inFlight.has(key)) return enqueue(key, entry);
+    if (await refusedRoot(entry)) return { state: 'unavailable', reason: 'not_summarizable' };
     negative.delete(key);
     const auth = await authState();
     if (auth === 'signed_out') return { state: 'unavailable', reason: 'auth_required' };

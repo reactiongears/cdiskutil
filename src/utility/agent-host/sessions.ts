@@ -22,6 +22,7 @@ import type {
   DockerItem,
   WorktreeItem,
 } from '@shared/contracts';
+import { checkSummaryRoot } from '@node/git/summary-root';
 import { buildDockerPrompt, buildSummaryPrompt } from './prompts';
 import { createReadToolsServer, type GitRead } from './read-tools';
 import {
@@ -212,6 +213,7 @@ export async function runHardenedSession(
           ? createReadToolsServer({
               root: requireRoot(spec.worktreeRoot),
               gitPath: spec.config.gitPath,
+              home: spec.config.home,
               ...(deps.gitRead ? { gitRead: deps.gitRead } : {}),
             })
           : undefined;
@@ -422,7 +424,19 @@ export class AgentSessions {
     return this.gate.running;
   }
 
+  /**
+   * The item's path comes from `git worktree list` in a repository that may be hostile, so it is
+   * checked again here (main checks first): no missing or prunable worktree, and the root must
+   * hold its own .git entry. The read tools then re-check the root on every call.
+   */
   async summarizeWorktree(item: WorktreeItem, signal?: AbortSignal): Promise<SessionOutcome> {
+    const root = await checkSummaryRoot(item).catch(() => ({
+      ok: false as const,
+      reason: 'worktree could not be checked',
+    }));
+    if (!root.ok) {
+      return err('ACTION_NOT_APPLICABLE', `summary unavailable: ${root.reason}`);
+    }
     return this.run(
       {
         sessionType: 'summary',

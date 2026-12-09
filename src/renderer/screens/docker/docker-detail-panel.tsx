@@ -27,6 +27,7 @@ const UNAVAILABLE_COPY: Record<UnavailableReason, string> = {
   disabled: 'Summaries are turned off.',
   agent_unavailable: "Claude isn't available right now.",
   failed: "The summary couldn't be generated.",
+  not_summarizable: "The summary couldn't be generated.",
 };
 
 const REGENERABLE: ReadonlySet<UnavailableReason> = new Set(['failed', 'agent_unavailable']);

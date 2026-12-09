@@ -45,6 +45,8 @@ beforeAll(async () => {
   await chmod(emptyCwd, 0o700);
   await mkdir(worktree);
   await writeFile(path.join(worktree, 'README.md'), '# demo\n');
+  // A linked worktree: .git is a file pointing at the repository's admin dir.
+  await writeFile(path.join(worktree, '.git'), 'gitdir: /nowhere/.git/worktrees/wt\n');
   config = {
     claudePath: '/Users/me/.local/bin/claude',
     agentPath: '/Users/me/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
@@ -153,6 +155,23 @@ describe('summary session', () => {
       'mcp__cdu_read__read_file',
     ]);
     expect(call?.closed).toBe(true);
+  });
+
+  it('refuses a missing, prunable or .git-less worktree before starting any session', async () => {
+    const noGit = path.join(base, 'not-a-checkout');
+    await mkdir(noGit);
+    await writeFile(path.join(noGit, 'credentials'), 'secret\n');
+    const cases: WorktreeItem[] = [
+      worktreeItem({ flags: { ...worktreeItem().flags, missing: true } }),
+      worktreeItem({ flags: { ...worktreeItem().flags, prunable: true } }),
+      worktreeItem({ path: noGit, itemId: `wt:${noGit}` }),
+    ];
+    for (const item of cases) {
+      const { deps: d, calls } = deps();
+      const outcome = await new AgentSessions(d, config).summarizeWorktree(item);
+      expect(outcome).toMatchObject({ ok: false, error: { code: 'ACTION_NOT_APPLICABLE' } });
+      expect(calls).toHaveLength(0);
+    }
   });
 
   it('turns malformed output into an error result, not a crash', async () => {
