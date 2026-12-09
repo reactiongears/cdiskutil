@@ -21,6 +21,7 @@ import { cx } from '../cx';
 import { SunburstShading } from './sunburst-shading';
 import { SunburstTooltip, tooltipModel, writeTooltip } from './sunburst-tooltip';
 import styles from './sunburst.module.css';
+import { ensureTabStop, focusSegment, SEGMENT_SELECTOR, useRovingFocus } from './use-roving-focus';
 
 /** Crossfade length between two layouts (opacity only). */
 const CROSSFADE_MS = 250;
@@ -34,6 +35,7 @@ const VIEW_BOX = `${-VIEWBOX_RADIUS} ${-VIEWBOX_RADIUS} ${VIEW_SIZE} ${VIEW_SIZE
 /** Guard for the ancestor walk; the hierarchy is only a few levels deep. */
 const MAX_PATH_DEPTH = 32;
 const ZOOM_OUT_KEYS: ReadonlySet<string> = new Set(['Escape', 'Backspace']);
+const NO_ARCS: readonly Arc[] = [];
 
 interface NodeInfo {
   name: string;
@@ -52,6 +54,7 @@ interface View {
   focusId: string;
   arcs: readonly Arc[];
   byId: ReadonlyMap<string, Arc>;
+  safety: ReadonlyMap<string, SafetyEvaluation>;
   centerText: string;
   label: string;
 }
@@ -99,6 +102,29 @@ function pathOf(model: Model, id: string, fallback: string): string {
   return names.length > 0 ? names.join(' / ') : fallback;
 }
 
+/** Accessible name of a segment: its name, size and (for a scanned item) its verdict. */
+function segmentLabel(arc: Arc, safety: ReadonlyMap<string, SafetyEvaluation>): string {
+  const parts = [arc.name, formatBytes(arc.sizeBytes)];
+  const evaluation = arc.itemId === undefined ? undefined : safety.get(arc.itemId);
+  if (evaluation !== undefined) parts.push(`Verdict: ${evaluation.verdict}`);
+  return parts.join(', ');
+}
+
+/** Whether the browser would draw a focus ring for `el` (keyboard focus, not a mouse click). */
+function showsFocusRing(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
+/** The newest (top) layer's svg, the only one that takes keyboard focus. */
+function topLayerSvg(root: HTMLElement): SVGSVGElement | null {
+  const svgs = root.querySelectorAll<SVGSVGElement>('svg[role="group"]');
+  return svgs[svgs.length - 1] ?? null;
+}
+
 /** Lays out `focusId`. `context` is the focus the merged node was displayed in (see handleZoom). */
 function makeView(model: Model | null, focusId: string, context: string | null): View | null {
   if (model === null) return null;
@@ -114,7 +140,7 @@ function makeView(model: Model | null, focusId: string, context: string | null):
     focus === undefined
       ? 'Disk usage map: nothing to show yet'
       : `Disk usage map: ${centerText} in ${focus.name}, ${arcs.length} segments`;
-  return { focusId, arcs, byId, centerText, label };
+  return { focusId, arcs, byId, safety: model.safety, centerText, label };
 }
 
 /**
@@ -225,9 +251,12 @@ function useLayers(view: View | null): Layer[] {
 /** Segment paths. Memoised on the arcs, and hover never reaches it (hover is a class, not state). */
 const SunburstSegments = memo(function SunburstSegments({
   arcs,
+  safety,
 }: {
   arcs: readonly Arc[];
+  safety: ReadonlyMap<string, SafetyEvaluation>;
 }): ReactNode {
+  // The centre ring is the initial tab stop; useRovingFocus moves the tab stop through the DOM.
   return (
     <g>
       {arcs.map((arc) => (
@@ -236,6 +265,9 @@ const SunburstSegments = memo(function SunburstSegments({
           d={arc.d}
           fill={arc.fill}
           className={styles.segment}
+          role="button"
+          tabIndex={arc.depth === 0 ? 0 : -1}
+          aria-label={segmentLabel(arc, safety)}
           data-arc-id={arc.id}
           data-depth={arc.depth}
         />
@@ -259,46 +291,57 @@ function SunburstLayer({
   onPointerLeave,
   onClick,
 }: LayerProps): ReactNode {
+  // The wrapper carries the crossfade classes and `inert` (an SVG element cannot be inert); the
+  // outgoing layer is inert, so it takes no focus or pointer input until it unmounts.
   return (
-    <svg
-      viewBox={VIEW_BOX}
-      role="img"
-      aria-label={view.label}
-      aria-hidden={motion === 'leave' || undefined}
-      focusable="false"
+    <div
       className={cx(
         styles.layer,
         motion === 'enter' && styles.fadeIn,
         motion === 'leave' && styles.fadeOut,
       )}
-      onPointerMove={onPointerMove}
-      onPointerLeave={onPointerLeave}
-      onClick={onClick}
+      inert={motion === 'leave'}
     >
-      <SunburstSegments arcs={view.arcs} />
-      <SunburstShading />
-      <g data-center="true" className={styles.center}>
-        <circle cx={0} cy={0} r={INNER_RADIUS} fill="#16171C" />
-        <text
-          x={0}
-          y={8}
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontFamily="Inter, sans-serif"
-          fontSize={24}
-          fontWeight={600}
-        >
-          {view.centerText}
-        </text>
-      </g>
-    </svg>
+      <svg
+        viewBox={VIEW_BOX}
+        role="group"
+        aria-label={view.label}
+        aria-hidden={motion === 'leave' || undefined}
+        className={styles.svg}
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
+        onClick={onClick}
+      >
+        <SunburstSegments arcs={view.arcs} safety={view.safety} />
+        <SunburstShading />
+        {/* The focus ring is drawn on top of every segment; its path data is set on focus. */}
+        <path data-focus-ring="true" className={styles.focusRingOuter} />
+        <path data-focus-ring="true" className={styles.focusRingInner} />
+        <g data-center="true" className={styles.center}>
+          <circle cx={0} cy={0} r={INNER_RADIUS} fill="#16171C" />
+          <text
+            x={0}
+            y={8}
+            textAnchor="middle"
+            fill="#FFFFFF"
+            fontFamily="Inter, sans-serif"
+            fontSize={24}
+            fontWeight={600}
+          >
+            {view.centerText}
+          </text>
+        </g>
+      </svg>
+    </div>
   );
 }
 
 /**
  * Disk usage sunburst. Reads the scan result and uiStore.zoomRootId. Clicking a segment zooms
  * into it; the centre or the innermost ring zooms out; Escape, Backspace and the "Zoom out"
- * button also zoom out. Key handling is scoped to this container.
+ * button also zoom out. The segments are buttons with a roving tabindex (see useRovingFocus):
+ * one tab stop, arrows move around the rings, Enter zooms and focus follows into the new layer.
+ * Key handling is scoped to this container.
  */
 export function Sunburst(): ReactNode {
   const result = useScanStore((state) => state.result);
@@ -312,10 +355,15 @@ export function Sunburst(): ReactNode {
   const focusId = zoomRootId ?? ROOT_ID;
   const view = useMemo(() => makeView(model, focusId, context), [model, focusId, context]);
   const layers = useLayers(view);
+  const topView = layers[layers.length - 1]?.view ?? null;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const hoveredRef = useRef<Element | null>(null);
+  /** The segment that should take focus once the layer for the new zoom focus has mounted. */
+  const pendingFocus = useRef<string | null>(null);
+  /** The last input was a key press: only then does a zoom move focus into the new layer. */
+  const keyboardRef = useRef(false);
 
   const hideHover = useCallback(() => {
     hoveredRef.current?.classList.remove(styles.hovered ?? '');
@@ -323,8 +371,72 @@ export function Sunburst(): ReactNode {
     tipRef.current?.classList.remove(styles.tooltipVisible ?? '');
   }, []);
 
+  /** Writes the tooltip for a segment element and shows it; returns the tooltip, or null. */
+  const fillTip = useCallback(
+    (el: Element): HTMLDivElement | null => {
+      const tip = tipRef.current;
+      const arc = view?.byId.get(el.getAttribute('data-arc-id') ?? '');
+      if (tip === null || model === null || arc === undefined) return null;
+      const safety = arc.itemId === undefined ? undefined : model.safety.get(arc.itemId);
+      writeTooltip(tip, tooltipModel(pathOf(model, arc.id, arc.name), arc.sizeBytes, safety));
+      tip.classList.add(styles.tooltipVisible ?? '');
+      return tip;
+    },
+    [model, view],
+  );
+
+  const placeTip = useCallback((tip: HTMLElement, clientX: number, clientY: number) => {
+    const box = rootRef.current?.getBoundingClientRect();
+    tip.style.setProperty('left', `${clientX - (box?.left ?? 0) + TOOLTIP_OFFSET_PX}px`);
+    tip.style.setProperty('top', `${clientY - (box?.top ?? 0) + TOOLTIP_OFFSET_PX}px`);
+  }, []);
+
+  const clearRing = useCallback(() => {
+    for (const ring of rootRef.current?.querySelectorAll('[data-focus-ring]') ?? []) {
+      ring.removeAttribute('d');
+    }
+  }, []);
+
+  /** Tooltip and focus ring for the segment that has focus (keyboard focus only for the ring). */
+  const showFocus = useCallback(
+    (el: Element) => {
+      clearRing();
+      if (showsFocusRing(el)) {
+        for (const ring of el.closest('svg')?.querySelectorAll('[data-focus-ring]') ?? []) {
+          ring.setAttribute('d', el.getAttribute('d') ?? '');
+        }
+      }
+      const tip = fillTip(el);
+      if (tip === null) return;
+      const rect = el.getBoundingClientRect();
+      placeTip(tip, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    },
+    [clearRing, fillTip, placeTip],
+  );
+
+  const onFocusSegment = useCallback(
+    (el: Element | null) => {
+      if (el !== null) {
+        showFocus(el);
+        return;
+      }
+      clearRing();
+      if (hoveredRef.current === null)
+        tipRef.current?.classList.remove(styles.tooltipVisible ?? '');
+    },
+    [clearRing, showFocus],
+  );
+
   const zoomTo = useCallback(
-    (target: string) => {
+    (target: string, landOn: string) => {
+      // Focus follows a keyboard (or focused-segment) zoom into the new layer.
+      const active = document.activeElement;
+      const inChart =
+        keyboardRef.current &&
+        active instanceof Element &&
+        rootRef.current?.contains(active) === true &&
+        active.closest(SEGMENT_SELECTOR) !== null;
+      pendingFocus.current = inChart ? landOn : null;
       hideHover();
       setContext(focusId);
       setZoomRootId(target === ROOT_ID ? null : target);
@@ -334,8 +446,36 @@ export function Sunburst(): ReactNode {
 
   const zoomOut = useCallback(() => {
     if (model === null || focusId === ROOT_ID) return;
-    zoomTo(infoOf(model, focusId)?.parentId ?? ROOT_ID);
+    zoomTo(infoOf(model, focusId)?.parentId ?? ROOT_ID, focusId);
   }, [model, focusId, zoomTo]);
+
+  const onActivate = useCallback(
+    (id: string) => {
+      if (topView?.byId.get(id)?.depth === 0) zoomOut();
+      else zoomTo(id, id);
+    },
+    [topView, zoomOut, zoomTo],
+  );
+
+  const roving = useRovingFocus({
+    arcs: topView?.arcs ?? NO_ARCS,
+    onFocusSegment,
+    onActivate,
+  });
+
+  // Once the layer for the new focus is mounted, move focus into it (the zoomed-to segment, or
+  // the segment we came out of); the outgoing layer is inert. Also keeps one tab stop per layer.
+  useEffect(() => {
+    const root = rootRef.current;
+    const layer = root === null ? null : topLayerSvg(root);
+    if (layer === null) return;
+    const want = pendingFocus.current;
+    if (want !== null && topView?.focusId === focusId) {
+      pendingFocus.current = null;
+      if (!focusSegment(layer, want)) focusSegment(layer, focusId);
+    }
+    ensureTabStop(layer);
+  }, [layers, topView, focusId]);
 
   const onPointerMove = useCallback(
     (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -351,25 +491,24 @@ export function Sunburst(): ReactNode {
         hideHover();
         hoveredRef.current = el;
         el.classList.add(styles.hovered ?? '');
-        const arc = view?.byId.get(el.getAttribute('data-arc-id') ?? '');
-        if (model !== null && arc !== undefined) {
-          const safety = arc.itemId === undefined ? undefined : model.safety.get(arc.itemId);
-          const path = pathOf(model, arc.id, arc.name);
-          writeTooltip(tip, tooltipModel(path, arc.sizeBytes, safety));
-          tip.classList.add(styles.tooltipVisible ?? '');
-        }
+        fillTip(el);
       }
-      const box = rootRef.current?.getBoundingClientRect();
-      const left = event.clientX - (box?.left ?? 0) + TOOLTIP_OFFSET_PX;
-      const top = event.clientY - (box?.top ?? 0) + TOOLTIP_OFFSET_PX;
-      tip.style.setProperty('left', `${left}px`);
-      tip.style.setProperty('top', `${top}px`);
+      placeTip(tip, event.clientX, event.clientY);
     },
-    [hideHover, model, view],
+    [fillTip, hideHover, placeTip],
   );
+
+  const onPointerLeave = useCallback(() => {
+    hideHover();
+    // A focused segment keeps its tooltip once the pointer has left.
+    const active = document.activeElement;
+    const segment = active instanceof Element ? active.closest(SEGMENT_SELECTOR) : null;
+    if (segment !== null && rootRef.current?.contains(segment) === true) showFocus(segment);
+  }, [hideHover, showFocus]);
 
   const onClick = useCallback(
     (event: ReactMouseEvent<SVGSVGElement>) => {
+      keyboardRef.current = false;
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest('[data-center]') !== null) {
@@ -383,19 +522,25 @@ export function Sunburst(): ReactNode {
         zoomOut();
         return;
       }
-      zoomTo(el.getAttribute('data-arc-id') ?? ROOT_ID);
+      const id = el.getAttribute('data-arc-id') ?? ROOT_ID;
+      zoomTo(id, id);
     },
     [zoomOut, zoomTo],
   );
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (!ZOOM_OUT_KEYS.has(event.key)) return;
+      keyboardRef.current = true;
+      roving.onKeyDown(event);
+      if (event.defaultPrevented || !ZOOM_OUT_KEYS.has(event.key)) return;
       event.preventDefault();
       zoomOut();
     },
-    [zoomOut],
+    [roving, zoomOut],
   );
+
+  const onFocus = roving.onFocus;
+  const onBlur = roving.onBlur;
 
   return (
     <div
@@ -403,8 +548,10 @@ export function Sunburst(): ReactNode {
       className={styles.root}
       role="region"
       aria-label="Disk usage map"
-      tabIndex={0}
+      tabIndex={-1}
       onKeyDown={onKeyDown}
+      onFocus={onFocus}
+      onBlur={onBlur}
     >
       {view === null ? <p className={styles.empty}>No disk usage to show yet.</p> : null}
       <div className={styles.stage}>
@@ -417,7 +564,7 @@ export function Sunburst(): ReactNode {
               view={layer.view}
               motion={motion}
               onPointerMove={onPointerMove}
-              onPointerLeave={hideHover}
+              onPointerLeave={onPointerLeave}
               onClick={onClick}
             />
           );

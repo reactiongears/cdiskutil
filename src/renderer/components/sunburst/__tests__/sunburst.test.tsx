@@ -62,7 +62,7 @@ function stubMatchMedia(matches: boolean): void {
 
 /** The newest (top) layer's svg; earlier layers are aria-hidden while they fade out. */
 function topSvg(container: HTMLElement): SVGSVGElement {
-  const svgs = container.querySelectorAll<SVGSVGElement>('svg[role="img"]');
+  const svgs = container.querySelectorAll<SVGSVGElement>('svg[role="group"]');
   const top = svgs[svgs.length - 1];
   if (top === undefined) throw new Error('no sunburst layer mounted');
   return top;
@@ -203,20 +203,20 @@ describe('Sunburst crossfade', () => {
     vi.useFakeTimers();
     loadScan();
     const { container } = render(<Sunburst />);
-    expect(container.querySelectorAll('svg[role="img"]')).toHaveLength(1);
+    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(1);
 
     fireEvent.click(arcs(container, 1)[0]!);
-    expect(container.querySelectorAll('svg[role="img"]')).toHaveLength(2);
+    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(2);
 
     act(() => {
       vi.advanceTimersByTime(249);
     });
-    expect(container.querySelectorAll('svg[role="img"]')).toHaveLength(2);
+    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(2);
 
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(container.querySelectorAll('svg[role="img"]')).toHaveLength(1);
+    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(1);
   });
 
   it('an interrupted zoom never mounts more than two layers', () => {
@@ -226,12 +226,12 @@ describe('Sunburst crossfade', () => {
 
     for (let step = 0; step < 3; step += 1) {
       fireEvent.click(arcs(container, 1)[0]!);
-      expect(container.querySelectorAll('svg[role="img"]').length).toBeLessThanOrEqual(2);
+      expect(container.querySelectorAll('svg[role="group"]').length).toBeLessThanOrEqual(2);
     }
     act(() => {
       vi.advanceTimersByTime(250);
     });
-    expect(container.querySelectorAll('svg[role="img"]')).toHaveLength(1);
+    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(1);
   });
 
   it('applies no transition class under prefers-reduced-motion', () => {
@@ -242,9 +242,10 @@ describe('Sunburst crossfade', () => {
 
     fireEvent.click(arcs(container, 1)[0]!);
 
-    const svgs = container.querySelectorAll('svg[role="img"]');
+    const svgs = container.querySelectorAll('svg[role="group"]');
     expect(svgs).toHaveLength(1);
-    expect(svgs[0]!.getAttribute('class')).not.toMatch(/fade/i);
+    // The crossfade classes live on the layer wrapper around the svg.
+    expect(svgs[0]!.parentElement?.getAttribute('class')).not.toMatch(/fade/i);
   });
 });
 

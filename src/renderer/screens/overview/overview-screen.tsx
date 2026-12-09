@@ -1,6 +1,8 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { ScanResult } from '@shared/contracts';
 import { formatBytes } from '@lib/format/format';
+import { cx } from '../../components/cx';
+import { SizeTreeTable } from '../../components/sunburst/size-tree-table';
 import { Sunburst } from '../../components/sunburst/sunburst';
 import { useScanStore } from '../../state/scan-store';
 import { useSettingsStore } from '../../state/settings-store';
@@ -20,7 +22,42 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+type ViewMode = 'chart' | 'list';
+
+const VIEW_MODES: readonly { mode: ViewMode; label: string }[] = [
+  { mode: 'chart', label: 'Chart' },
+  { mode: 'list', label: 'List' },
+];
+
+/** Chart/List switch. The list is the same hierarchy as an accessible tree table. */
+function ViewToggle({
+  mode,
+  onChange,
+}: {
+  mode: ViewMode;
+  onChange: (mode: ViewMode) => void;
+}): ReactNode {
+  return (
+    <div role="group" aria-label="Disk usage view" className={styles.viewToggle}>
+      {VIEW_MODES.map((option) => (
+        <button
+          key={option.mode}
+          type="button"
+          aria-pressed={mode === option.mode}
+          className={cx(styles.viewButton, mode === option.mode && styles.viewButtonOn)}
+          onClick={() => {
+            onChange(option.mode);
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function OverviewContent({ result }: { result: ScanResult }): ReactNode {
+  const [mode, setMode] = useState<ViewMode>('chart');
   const legend = useMemo(() => buildLegend(result), [result]);
   const repoCount = new Set(result.worktrees.map((item) => item.repo)).size;
   const parts = [
@@ -38,12 +75,19 @@ function OverviewContent({ result }: { result: ScanResult }): ReactNode {
         </h1>
         <p className={styles.subline}>{parts.join(' · ')}</p>
       </div>
-      <div className={styles.visual}>
-        <div className={styles.chart}>
-          <Sunburst />
+      <ViewToggle mode={mode} onChange={setMode} />
+      {mode === 'chart' ? (
+        <div className={styles.visual}>
+          <div className={styles.chart}>
+            <Sunburst />
+          </div>
+          <Legend model={legend} />
         </div>
-        <Legend model={legend} />
-      </div>
+      ) : (
+        <div className={styles.listView}>
+          <SizeTreeTable result={result} />
+        </div>
+      )}
       <SafetyTiles result={result} />
     </>
   );
