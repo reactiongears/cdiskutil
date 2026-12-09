@@ -279,6 +279,50 @@ describe('Sunburst shading', () => {
   });
 });
 
+describe('Sunburst coordinate system', () => {
+  it('centres the viewBox on the origin so arcs, shading and the label share one centre', () => {
+    loadScan();
+    const { container } = render(<Sunburst />);
+    const svg = topSvg(container);
+
+    // d3-shape arcs are centred on (0,0); the viewBox must be centred there too.
+    expect(svg.getAttribute('viewBox')).toBe('-300 -300 600 600');
+
+    // Overlays, gradient and centre disc are all at the same origin.
+    const overlays = svg.querySelectorAll('circle[pointer-events="none"]');
+    expect(overlays).toHaveLength(2);
+    for (const el of overlays) {
+      expect(Number(el.getAttribute('cx'))).toBe(0);
+      expect(Number(el.getAttribute('cy'))).toBe(0);
+    }
+    const radial = svg.querySelector('radialGradient');
+    expect(Number(radial?.getAttribute('cx'))).toBe(0);
+    expect(Number(radial?.getAttribute('cy'))).toBe(0);
+    const disc = svg.querySelector('[data-center] circle');
+    expect(Number(disc?.getAttribute('cx'))).toBe(0);
+    expect(Number(disc?.getAttribute('cy'))).toBe(0);
+    expect(svg.querySelector('[data-center] text')?.getAttribute('x')).toBe('0');
+  });
+
+  it('draws every segment inside the viewBox and around the origin, not in one quadrant', () => {
+    loadScan();
+    const { container } = render(<Sunburst />);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const path of topSvg(container).querySelectorAll('path[data-arc-id]')) {
+      const nums = (path.getAttribute('d') ?? '').match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) ?? [];
+      nums.forEach((n, i) => (i % 2 === 0 ? xs : ys).push(Number(n)));
+    }
+    expect(xs.length).toBeGreaterThan(0);
+    for (const v of [...xs, ...ys]) expect(Math.abs(v)).toBeLessThanOrEqual(300);
+    // The rings wrap the origin, so there are points on both sides of it on each axis.
+    expect(Math.min(...xs)).toBeLessThan(-60);
+    expect(Math.max(...xs)).toBeGreaterThan(60);
+    expect(Math.min(...ys)).toBeLessThan(-60);
+    expect(Math.max(...ys)).toBeGreaterThan(60);
+  });
+});
+
 describe('Sunburst streaming', () => {
   it('lays out at most once per animation frame during a burst of partial results', () => {
     const frames: FrameRequestCallback[] = [];

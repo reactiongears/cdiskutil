@@ -24,7 +24,8 @@
   width: 100%;
   height: 100%;
   display: block;
-  overflow: visible;
+  /* Never paint outside the 1:1 box, so the chart cannot spill over neighbouring text. */
+  overflow: hidden;
 }
 
 /* Crossfade (opacity only). Disabled under reduced motion, see the media query below. */

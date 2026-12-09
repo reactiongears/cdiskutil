@@ -107,19 +107,21 @@
 
 .table {
   width: 100%;
-  min-width: 780px;
+  min-width: 0;
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
 }
 
 .table thead th {
-  padding: 10px 12px;
+  padding: 10px 8px;
   color: var(--color-muted);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-align: left;
   text-transform: uppercase;
+  overflow-wrap: anywhere;
   background: var(--color-panel);
   border-bottom: 1px solid var(--color-border-strong);
 }
@@ -131,7 +133,7 @@
 
 .table tbody td,
 .table tbody th {
-  padding: 12px;
+  padding: 12px 8px;
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--color-raised);
@@ -152,6 +154,27 @@
 
 .rowActive {
   box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+/* Fixed layout: the columns share the available width, so the table never scrolls sideways. */
+.table thead th:nth-child(1) {
+  width: 34px;
+}
+
+.table thead th:nth-child(2) {
+  width: 20%;
+}
+
+.table thead th:nth-child(3) {
+  width: 22%;
+}
+
+.table thead th:nth-child(4) {
+  width: 14%;
+}
+
+.table thead th:nth-child(6) {
+  width: 84px;
 }
 
 .checkCell {
@@ -175,6 +198,7 @@
 
 .nameButton {
   display: flex;
+  max-width: 100%;
   flex-direction: column;
   gap: 3px;
   align-items: flex-start;
@@ -207,7 +231,10 @@
 }
 
 .path {
+  display: block;
+  max-width: 100%;
   color: var(--color-muted);
+  overflow-wrap: anywhere;
 }
 
 .stateCell {
@@ -219,6 +246,8 @@
 
 .badge {
   display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 2px 8px;
   font-size: 12px;
   font-weight: 500;
@@ -257,6 +286,9 @@
 }
 
 .summaryCell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--color-text-soft);
   font-size: 13px;
   line-height: 1.45;
@@ -265,7 +297,6 @@
 .sizeCell {
   font-weight: 600;
   text-align: right;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

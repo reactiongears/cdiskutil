@@ -115,13 +115,14 @@
 
 .table {
   width: 100%;
-  min-width: 720px;
+  min-width: 0;
   border-collapse: separate;
   border-spacing: 0;
 }
 
 .table thead th {
-  padding: 10px 12px;
+  padding: 10px 8px;
+  overflow-wrap: anywhere;
   color: var(--color-muted);
   font-size: 12px;
   font-weight: 600;
@@ -139,7 +140,7 @@
 
 .table tbody td,
 .table tbody th {
-  padding: 11px 12px;
+  padding: 11px 8px;
   text-align: left;
   vertical-align: middle;
   border-bottom: 1px solid var(--color-raised);
@@ -182,11 +183,13 @@
 }
 
 .nameCell {
+  max-width: 240px;
   font-weight: 400;
 }
 
 .nameButton {
   display: flex;
+  max-width: 100%;
   flex-direction: column;
   gap: 2px;
   align-items: flex-start;
@@ -214,6 +217,8 @@
 }
 
 .usedBy {
+  min-width: 0;
+  white-space: normal;
   color: var(--color-text-soft);
   overflow-wrap: anywhere;
 }
@@ -264,7 +269,7 @@
 }
 
 .reasonLine {
-  max-width: 28ch;
+  max-width: 24ch;
   color: var(--color-muted);
   font-size: 12px;
   line-height: 1.4;
@@ -273,7 +278,6 @@
 .sizeCell {
   font-weight: 600;
   text-align: right;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

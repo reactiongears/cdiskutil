@@ -1,5 +1,5 @@
 import { Fragment, useId, type ReactNode } from 'react';
-import { GRADIENT_RADIUS, RING_GRADIENT_STOPS, VIEWBOX_RADIUS } from '@lib/sunburst/color';
+import { GRADIENT_RADIUS, RING_GRADIENT_STOPS } from '@lib/sunburst/color';
 import styles from './sunburst.module.css';
 
 /** Shade per ring, darkest at the centre (as in docs/mockups/Main.dc.html). */
@@ -20,13 +20,13 @@ function shadeFor(ring: number): string {
 /**
  * Shading defs and the two overlays for one SVG layer. Defs appear once per call; each layer
  * gets its own gradient ids (useId), so two layers mounted during a crossfade never collide.
- * The overlays are pointer-events:none, so they never intercept segment hover or clicks.
+ * Coordinates are relative to the origin, which is the centre of the SVG's viewBox (the same
+ * system the arc paths are drawn in). The overlays are pointer-events:none, so they never intercept segment hover or clicks.
  */
 export function SunburstShading(): ReactNode {
   const base = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const ringId = `${base}-ring`;
   const sheenId = `${base}-sheen`;
-  const centre = VIEWBOX_RADIUS;
 
   return (
     <>
@@ -34,8 +34,8 @@ export function SunburstShading(): ReactNode {
         <radialGradient
           id={ringId}
           gradientUnits="userSpaceOnUse"
-          cx={centre}
-          cy={centre}
+          cx={0}
+          cy={0}
           r={GRADIENT_RADIUS}
         >
           {RING_GRADIENT_STOPS.map((stop) => (
@@ -51,16 +51,16 @@ export function SunburstShading(): ReactNode {
         </linearGradient>
       </defs>
       <circle
-        cx={centre}
-        cy={centre}
+        cx={0}
+        cy={0}
         r={GRADIENT_RADIUS}
         fill={`url(#${ringId})`}
         className={styles.ringShade}
         pointerEvents="none"
       />
       <circle
-        cx={centre}
-        cy={centre}
+        cx={0}
+        cy={0}
         r={GRADIENT_RADIUS}
         fill={`url(#${sheenId})`}
         className={styles.sheen}

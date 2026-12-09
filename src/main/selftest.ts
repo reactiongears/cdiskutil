@@ -13,7 +13,7 @@ import { createUtilityHost, type UtilityHostDeps } from './utility/utility-host'
 // With a fixture (CDU_DEV_ROOTS pointing at scripts/make-smoke-fixture.sh's output; index.ts hands
 // the resolved roots in) it also drives the real app over the fixture: the scan finds the
 // `wt-merged` worktree, the Overview sunburst has paths, and capturePage PNGs of Overview,
-// Worktrees, Docker and the confirmation sheet land in the screenshot directory. The sheet is
+// Worktrees, Docker, the first-run wizard and the confirmation sheet land in the screenshot directory. The sheet is
 // opened for review only: the self-test never presses Delete, and it checks that the fixture
 // worktree is still on disk afterwards.
 
@@ -143,6 +143,37 @@ async function shoot(
   );
 }
 
+/**
+ * Settings live in the self-test's own userData, so they are set through the real settings:set
+ * channel and the page is reloaded to pick them up (the renderer reads them once at load).
+ */
+async function setFirstRunCompleted(wc: WebContents, completed: boolean): Promise<void> {
+  const saved = (await wc.executeJavaScript(
+    `window.cdu.settingsSet({ firstRunCompleted: ${completed ? 'true' : 'false'} }).then((r) => JSON.stringify(r))`,
+  )) as string;
+  log(
+    `settings:set firstRunCompleted=${completed} (${saved.startsWith('{"ok":true') ? 'ok' : saved})`,
+  );
+  const reloaded = new Promise<void>((resolve) => wc.once('did-finish-load', () => resolve()));
+  wc.reload();
+  await reloaded;
+}
+
+/** Every table region on the current screen must fit its column: no sideways scrolling. */
+async function checkNoSidewaysScroll(
+  wc: WebContents,
+  screen: string,
+  fail: (reason: string) => void,
+): Promise<void> {
+  const overflow = (await wc.executeJavaScript(
+    `[...document.querySelectorAll('[role="region"][aria-label$=" table"]')]
+       .map((el) => el.scrollWidth - el.clientWidth)`,
+  )) as number[];
+  if (overflow.some((px) => px > 1)) {
+    fail(`${screen}: a table scrolls sideways (overflow px: ${overflow.join(', ')})`);
+  } else log(`${screen}: ${overflow.length} table(s) fit without sideways scrolling`);
+}
+
 async function probeFixture(
   wc: WebContents,
   fixture: SelftestFixture,
@@ -152,19 +183,40 @@ async function probeFixture(
   const merged = worktreePathSpan(root, 'wt-merged');
   mkdirSync(fixture.screenshotDir, { recursive: true });
 
+  // The first-run wizard shows while firstRunCompleted is false (a fresh userData). Capture it, then
+  // mark it finished so the screens below are reachable; the wizard itself never starts a scan.
+  await setFirstRunCompleted(wc, false);
+  const wizard = `[...document.querySelectorAll('h1, h2')].some((h) => h.textContent === 'Welcome to cdiskutil')`;
+  if (await waitFor(wc, 'the first-run wizard', wizard, fail)) {
+    await shoot(wc, fixture.screenshotDir, 'first-run.png', fail);
+  }
+  await setFirstRunCompleted(wc, true);
+  if (
+    !(await waitFor(
+      wc,
+      'the app shell',
+      `document.querySelector('nav[aria-label="Sections"]')`,
+      fail,
+    ))
+  ) {
+    return;
+  }
+
   // A fresh scan of the fixture: the self-test's cache may still hold a previous run's roots.
   await wc.executeJavaScript(`window.cdu.scanStart({ force: true })`);
   await wc.executeJavaScript(clickNav('Worktrees'));
   if (!(await waitFor(wc, 'the wt-merged worktree row', merged, fail))) return;
-  const scanDone = `(async () => { const r = await window.cdu.scanCurrent(); return r.ok && !r.value.running; })()`;
-  const deadline = Date.now() + WAIT_STEP_MS;
-  while (Date.now() < deadline && (await wc.executeJavaScript(scanDone)) !== true) {
-    await sleep(POLL_MS);
-  }
+  // The launch scan (started once the wizard is done) and the forced one above may overlap: wait
+  // until the header no longer says "Scanning" before measuring and taking screenshots.
+  const idle = `!document.body.innerText.includes('Scanning')`;
+  if (!(await waitFor(wc, 'the scan to finish', idle, fail))) return;
+  await sleep(SCREEN_SETTLE_MS);
+  if (!(await waitFor(wc, 'the scan to stay finished', idle, fail))) return;
   const rows = (await wc.executeJavaScript(
     `document.querySelectorAll('tbody span[title]').length`,
   )) as number;
   log(`Worktrees screen: wt-merged row present, ${rows} worktree rows`);
+  await checkNoSidewaysScroll(wc, 'Worktrees', fail);
   await shoot(wc, fixture.screenshotDir, 'worktrees.png', fail);
 
   await wc.executeJavaScript(clickNav('Overview'));
@@ -181,6 +233,7 @@ async function probeFixture(
   await shoot(wc, fixture.screenshotDir, 'overview.png', fail);
 
   await wc.executeJavaScript(clickNav('Docker'));
+  await checkNoSidewaysScroll(wc, 'Docker', fail);
   await shoot(wc, fixture.screenshotDir, 'docker.png', fail);
 
   // Confirmation sheet, review only: select wt-merged, queue it, open Review and delete.

@@ -25,8 +25,12 @@ import styles from './sunburst.module.css';
 /** Crossfade length between two layouts (opacity only). */
 const CROSSFADE_MS = 250;
 const TOOLTIP_OFFSET_PX = 14;
-const CENTRE = VIEWBOX_RADIUS;
 const VIEW_SIZE = VIEWBOX_RADIUS * 2;
+/**
+ * The viewBox is centred on the origin, so d3-shape arc paths (which are centred on 0,0), the
+ * shading overlays and the centre label all share one coordinate system.
+ */
+const VIEW_BOX = `${-VIEWBOX_RADIUS} ${-VIEWBOX_RADIUS} ${VIEW_SIZE} ${VIEW_SIZE}`;
 /** Guard for the ancestor walk; the hierarchy is only a few levels deep. */
 const MAX_PATH_DEPTH = 32;
 const ZOOM_OUT_KEYS: ReadonlySet<string> = new Set(['Escape', 'Backspace']);
@@ -257,7 +261,7 @@ function SunburstLayer({
 }: LayerProps): ReactNode {
   return (
     <svg
-      viewBox={`0 0 ${VIEW_SIZE} ${VIEW_SIZE}`}
+      viewBox={VIEW_BOX}
       role="img"
       aria-label={view.label}
       aria-hidden={motion === 'leave' || undefined}
@@ -274,10 +278,10 @@ function SunburstLayer({
       <SunburstSegments arcs={view.arcs} />
       <SunburstShading />
       <g data-center="true" className={styles.center}>
-        <circle cx={CENTRE} cy={CENTRE} r={INNER_RADIUS} fill="#16171C" />
+        <circle cx={0} cy={0} r={INNER_RADIUS} fill="#16171C" />
         <text
-          x={CENTRE}
-          y={CENTRE + 8}
+          x={0}
+          y={8}
           textAnchor="middle"
           fill="#FFFFFF"
           fontFamily="Inter, sans-serif"
