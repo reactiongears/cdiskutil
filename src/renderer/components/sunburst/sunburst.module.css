@@ -1,0 +1,151 @@
+.root {
+  position: relative;
+  width: 100%;
+  max-width: 600px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  outline: none;
+}
+
+.root:focus-visible {
+  outline: 2px solid #6aa7ff;
+  outline-offset: 4px;
+  border-radius: 50%;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+/* Crossfade (opacity only). Disabled under reduced motion, see the media query below. */
+.fadeIn {
+  animation: fade-in 250ms ease-out both;
+}
+
+.fadeOut {
+  animation: fade-out 250ms ease-out both;
+  pointer-events: none;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fadeIn,
+  .fadeOut {
+    animation: none;
+  }
+}
+
+.segment {
+  stroke: rgba(255, 255, 255, 0.9);
+  stroke-width: 1;
+}
+
+.hovered {
+  filter: brightness(1.08);
+}
+
+.center {
+  cursor: pointer;
+}
+
+.ringShade {
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.sheen {
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  max-width: 280px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #1d1e25;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.tooltipVisible {
+  opacity: 1;
+}
+
+.tipPath {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tipRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tipGlyph {
+  font-weight: 700;
+  width: 1em;
+  text-align: center;
+}
+
+.zoomOut {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  padding: 4px 10px;
+  border: 1px solid #8e90a0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #16171c;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.zoomOut:focus-visible {
+  outline: 2px solid #6aa7ff;
+  outline-offset: 2px;
+}
+
+.empty {
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: #5a5c68;
+}
