@@ -20,7 +20,7 @@ import {
   type ReviewControls,
 } from './review-model';
 import { SheetItemRow } from './sheet-item-row';
-import { resultSummary, SheetRunView, type RunRow } from './sheet-run-view';
+import { resultSummary, retryableIds, SheetRunView, type RunRow } from './sheet-run-view';
 import { useCleanupRun } from './use-cleanup-run';
 import { useDialogFocus } from './use-dialog-focus';
 
@@ -127,6 +127,8 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   const titleId = useId();
   const inFlight = useRef(false);
   const appliedRunId = useRef<string | null>(null);
+  // Set by Retry failed: the review it opens puts focus on Cancel.
+  const focusCancelOnReview = useRef(false);
 
   const [stored, setStored] = useState<Session>(() => freshSession(planId));
   const session = stored.planId === planId ? stored : freshSession(planId);
@@ -169,7 +171,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   // Mounting past Review means a renderer reload mid-run: follow the run main still has.
   const [reattach] = useState(sheet.phase !== 'review');
   const run = useCleanupRun({ client, reattach });
-  const { attach: attachRun } = run;
+  const { attach: attachRun, reset: resetRun } = run;
 
   const { onKeyDown, onCancel } = useDialogFocus({
     dialogRef,
@@ -216,6 +218,14 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
       setSheetPhase('result');
     }
   }, [phase, runResult, runLost, applyCleanupResult, setSheetPhase]);
+
+  // A retry opens a new plan's Review: land on Cancel, like a freshly opened sheet.
+  useEffect(() => {
+    if (phase === 'review' && focusCancelOnReview.current) {
+      focusCancelOnReview.current = false;
+      cancelRef.current?.focus();
+    }
+  }, [planId, phase]);
 
   const rescan = (): void => {
     void client.scanStart({ force: true });
@@ -314,6 +324,31 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
       fail(REQUEST_FAILED);
     }
   };
+
+  // Retry failed: a new plan for the failed and partly removed items only, with the same action.
+  // Skipped items are left out; skipped_changed ones need a fresh plan from the queue.
+  const retryIds = retryableIds(runRows);
+  const retry = async (): Promise<void> => {
+    if (retryIds.length === 0 || session.replanning) return;
+    update({ replanning: true, error: null });
+    try {
+      const created = await client.planCreate({ itemIds: [...retryIds], action });
+      if (!created.ok) {
+        fail(created.error);
+        return;
+      }
+      rememberPlan(created.value.planId, { itemIds: retryIds, action });
+      // The old run's confirmation is spent: stop following it, and let the new plan be confirmed
+      // (and its token obtained) from scratch. A new planId resets overrides and typed confirms.
+      inFlight.current = false;
+      focusCancelOnReview.current = true;
+      resetRun();
+      openSheet({ source, planId: created.value.planId });
+    } catch {
+      fail(REQUEST_FAILED);
+    }
+  };
+
   const replanButton = replanIds
     ? {
         label: 'Re-plan',
@@ -383,6 +418,11 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
           onCancel={run.cancel}
           onClose={closeSheet}
           onRescan={rescan}
+          onRetry={() => {
+            void retry();
+          }}
+          retrying={replanning}
+          retryError={session.error ? planErrorView(session.error).text : null}
         />
       ) : (
         <>

@@ -3,6 +3,7 @@ import { formatBytes, middleEllipsis } from '@lib/format/format';
 import type { ScanPhase } from '@shared/contracts';
 import { useClient } from '../ipc/client';
 import { useScanStore } from '../state/scan-store';
+import { useUiStore } from '../state/ui-store';
 import { StatusMessage } from './status-message';
 import styles from './scan-progress-overlay.module.css';
 
@@ -10,7 +11,7 @@ import styles from './scan-progress-overlay.module.css';
 export const OVERLAY_PATH_MAX_CHARS = 64;
 export const CANCELLED_NOTICE = 'Scan cancelled — showing partial results';
 
-const PHASE_LABELS: Record<ScanPhase, string> = {
+export const PHASE_LABELS: Record<ScanPhase, string> = {
   discover: 'Finding repositories',
   git: 'Reading git state',
   size: 'Measuring sizes',
@@ -22,7 +23,8 @@ function RunningOverlay(): ReactNode {
   const client = useClient();
   const progress = useScanStore((state) => state.progress);
   const [cancelling, setCancelling] = useState(false);
-  const [background, setBackground] = useState(false);
+  const background = useUiStore((state) => state.scanBackground);
+  const setBackground = useUiStore((state) => state.setScanBackground);
   if (background) return null;
 
   const phaseLabel = progress ? PHASE_LABELS[progress.phase] : 'Starting scan';

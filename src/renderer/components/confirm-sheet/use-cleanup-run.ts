@@ -36,6 +36,8 @@ export interface CleanupRun extends CleanupRunView {
   /** Follows a run main has started. Events already buffered for it are applied at once. */
   attach: (runId: string) => void;
   cancel: () => void;
+  /** Stops following the current run and forgets its view (a retry starts a new one). */
+  reset: () => void;
 }
 
 interface RunBuffer {
@@ -197,5 +199,10 @@ export function useCleanupRun({ client, reattach }: UseCleanupRunOptions): Clean
     client.cleanupCancel().catch(() => undefined);
   }, [client]);
 
-  return { ...view, attach, cancel };
+  const reset = useCallback((): void => {
+    activeRunId.current = null;
+    setView(EMPTY_VIEW);
+  }, []);
+
+  return { ...view, attach, cancel, reset };
 }

@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { formatBytes } from '@lib/format/format';
+import { useClient } from '../ipc/client';
 import { useScanStore } from '../state/scan-store';
 import { useUiStore, type Route } from '../state/ui-store';
 import { cx } from './cx';
+import { PHASE_LABELS } from './scan-progress-overlay';
 import styles from './sidebar.module.css';
 
 interface NavItem {
@@ -81,12 +84,47 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
 ];
 
+/** A scan sent to the background: progress keeps updating here, with its own Cancel. */
+function BackgroundScan(): ReactNode {
+  const client = useClient();
+  const progress = useScanStore((state) => state.progress);
+  const [cancelling, setCancelling] = useState(false);
+  const phaseLabel = progress ? PHASE_LABELS[progress.phase] : 'Starting scan';
+
+  return (
+    <section className={styles.background} aria-label="Background scan">
+      <h2 className={styles.backgroundTitle}>Scanning in background</h2>
+      {/* Only the phase is announced: the counts change many times a second. */}
+      <div role="status" aria-live="polite" className={styles.backgroundPhase}>
+        {phaseLabel}
+      </div>
+      <div className={styles.backgroundCounts}>
+        {progress?.repos ?? 0} repos · {progress?.worktrees ?? 0} worktrees ·{' '}
+        {formatBytes(progress?.bytes ?? 0)}
+      </div>
+      <button
+        type="button"
+        className={styles.backgroundCancel}
+        disabled={cancelling}
+        onClick={() => {
+          setCancelling(true);
+          void client.scanCancel();
+        }}
+      >
+        {cancelling ? 'Cancelling…' : 'Cancel'}
+      </button>
+    </section>
+  );
+}
+
 export function Sidebar(): ReactNode {
   const route = useUiStore((state) => state.route);
   const setRoute = useUiStore((state) => state.setRoute);
   const queueCount = useUiStore((state) => state.cleanupQueue.size);
   const worktreeCount = useScanStore((state) => state.result?.worktrees.length ?? null);
   const dockerCount = useScanStore((state) => state.result?.dockerItems.length ?? null);
+  const scanning = useScanStore((state) => state.status === 'running');
+  const background = useUiStore((state) => state.scanBackground);
 
   const counts: Partial<Record<Route, number | null>> = {
     worktrees: worktreeCount,
@@ -124,6 +162,7 @@ export function Sidebar(): ReactNode {
           </button>
         );
       })}
+      {scanning && background ? <BackgroundScan /> : null}
     </nav>
   );
 }

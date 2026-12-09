@@ -113,6 +113,13 @@ export function finishedCount(rows: readonly RunRow[]): number {
   return rows.filter((row) => FINISHED_STATES.includes(row.view.state)).length;
 }
 
+/** What Retry failed re-plans: failed and partial items. skipped_changed needs a fresh queue plan. */
+export function retryableIds(rows: readonly RunRow[]): ItemId[] {
+  return rows
+    .filter((row) => row.view.state === 'failed' || row.view.state === 'partial')
+    .map((row) => row.itemId);
+}
+
 interface ResultCounts {
   removed: number;
   partial: number;
@@ -169,6 +176,12 @@ export interface SheetRunViewProps {
   onCancel: () => void;
   onClose: () => void;
   onRescan: () => void;
+  /** Re-plans the failed and partly removed items. */
+  onRetry: () => void;
+  /** A Retry failed request is in flight. */
+  retrying: boolean;
+  /** Why the last Retry failed, if it did. */
+  retryError: string | null;
 }
 
 /** The sheet's Executing and Result states: per-item progress, then what was freed. */
@@ -182,6 +195,9 @@ export function SheetRunView({
   onCancel,
   onClose,
   onRescan,
+  onRetry,
+  retrying,
+  retryError,
 }: SheetRunViewProps): ReactNode {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -223,6 +239,11 @@ export function SheetRunView({
             ))}
           </div>
         ) : null}
+        {!executing && retryError ? (
+          <p role="alert" className={styles.resultNote}>
+            {retryError}
+          </p>
+        ) : null}
         {!executing && !result && lost ? <p className={styles.resultNote}>{LOST_TEXT}</p> : null}
 
         <ul className={styles.runList}>
@@ -258,6 +279,16 @@ export function SheetRunView({
           </button>
         ) : (
           <>
+            {retryableIds(rows).length > 0 ? (
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={retrying}
+                onClick={onRetry}
+              >
+                Retry failed
+              </button>
+            ) : null}
             <button type="button" className={styles.secondary} onClick={onRescan}>
               Rescan
             </button>
