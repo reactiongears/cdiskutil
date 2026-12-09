@@ -1,0 +1,331 @@
+/* Chat building blocks. Static CSS only: the CSP forbids inline styles. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  list-style: none;
+}
+
+.userRow {
+  align-self: flex-end;
+  max-width: 85%;
+}
+
+.userBubble {
+  padding: 10px 14px;
+  color: #e6e9f5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #2c3550;
+  border-radius: 14px 14px 4px 14px;
+}
+
+.assistantRow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  color: #d6d8de;
+}
+
+.thinking {
+  color: var(--color-muted);
+}
+
+.messageError {
+  color: var(--color-danger);
+}
+
+.sendError {
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+/* Sanitized markdown */
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown pre,
+.markdown blockquote {
+  margin: 0 0 8px;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  margin: 12px 0 6px;
+  color: var(--color-text-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 20px;
+}
+
+.markdown strong {
+  color: var(--color-text-strong);
+}
+
+.markdown code {
+  padding: 1px 4px;
+  color: var(--color-text-soft);
+  font-size: 12.5px;
+  background: var(--color-raised);
+  border-radius: 4px;
+}
+
+.markdown pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: var(--color-raised);
+  border-radius: var(--radius-md);
+}
+
+.markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.markdown blockquote {
+  padding-left: 10px;
+  color: var(--color-muted);
+  border-left: 2px solid var(--color-border-strong);
+}
+
+.link {
+  padding: 0;
+  color: var(--color-link);
+  text-align: left;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* Tool-use chips */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toolChip {
+  display: inline-flex;
+  gap: 6px;
+  padding: 3px 10px;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  background: var(--color-raised);
+  border: 1px solid #33363f;
+  border-radius: 12px;
+}
+
+.toolStatus {
+  color: var(--color-muted);
+}
+
+.toolChip[data-status='failed'] .toolStatus {
+  color: var(--color-danger);
+}
+
+/* Empty state, suggestions and access notices */
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.emptyLead {
+  color: var(--color-muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 6px 12px;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  text-align: left;
+  background: var(--color-raised);
+  border: 1px solid #33363f;
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--color-border-strong);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  color: var(--color-text);
+  font-size: 13px;
+  background: var(--color-warn-bg);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-lg);
+}
+
+/* Plan card */
+.plan {
+  overflow: hidden;
+  background: #20222a;
+  border: 1px solid #33363f;
+  border-radius: var(--radius-lg);
+}
+
+.planHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #2e3039;
+}
+
+.planTitle {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.planTotal {
+  margin-left: auto;
+  color: #8fd9b3;
+  font-weight: 600;
+}
+
+.planItems {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  margin: 0;
+  padding: 10px 14px;
+  overflow-y: auto;
+  font-size: 13px;
+  list-style: none;
+}
+
+.planItem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dotWorktree {
+  color: #3fb37f;
+}
+
+.dotDocker {
+  color: #5b8def;
+}
+
+.planLabel,
+.planLabelMono {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planLabelMono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.planSize {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--color-muted);
+}
+
+.planNote,
+.planOutdated {
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.planOutdated {
+  padding-top: 10px;
+  color: var(--color-warn);
+  font-size: 13px;
+}
+
+.planActions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid #2e3039;
+}
+
+.primary,
+.secondary {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.primary {
+  flex: 1 1 auto;
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+  border: none;
+}
+
+.secondary {
+  color: var(--color-text-soft);
+  font-weight: 400;
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+}
+
+.primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
