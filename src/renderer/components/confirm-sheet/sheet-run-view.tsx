@@ -1,11 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import {
   parseItemId,
+  type CleanupAction,
   type CleanupRunResult,
   type ExecReason,
   type ItemId,
 } from '@shared/contracts';
 import { formatBytes } from '@lib/format/format';
+import { partialMeansGone } from '../../state/cleanup-outcome';
 import { cx } from '../cx';
 import { plural } from './review-model';
 import type { ItemRunState, RunItemView } from './use-cleanup-run';
@@ -89,11 +91,11 @@ const TONE_CLASS: Record<StateDisplay['tone'], string> = {
   error: styles.runError ?? '',
 };
 
-function detailFor(row: RunRow): string | null {
+function detailFor(row: RunRow, action: CleanupAction): string | null {
   const { state, stderrSummary } = row.view;
   if (state === 'failed') return stderrSummary && stderrSummary !== '' ? stderrSummary : null;
   if (state === 'partial') {
-    const explanation = isDockerItem(row.itemId) ? PARTIAL_OTHER : PARTIAL_WORKTREE;
+    const explanation = partialMeansGone(row.itemId, action) ? PARTIAL_WORKTREE : PARTIAL_OTHER;
     return stderrSummary && stderrSummary !== '' ? `${explanation} ${stderrSummary}` : explanation;
   }
   return null;
@@ -113,10 +115,18 @@ export function finishedCount(rows: readonly RunRow[]): number {
   return rows.filter((row) => FINISHED_STATES.includes(row.view.state)).length;
 }
 
-/** What Retry failed re-plans: failed and partial items. skipped_changed needs a fresh queue plan. */
-export function retryableIds(rows: readonly RunRow[]): ItemId[] {
+/**
+ * What Retry failed re-plans: failed items, and partial ones that still exist. A worktree whose
+ * removal was partial is gone (only its branch was kept), so it cannot be planned again.
+ * skipped_changed needs a fresh queue plan.
+ */
+export function retryableIds(rows: readonly RunRow[], action: CleanupAction = 'remove'): ItemId[] {
   return rows
-    .filter((row) => row.view.state === 'failed' || row.view.state === 'partial')
+    .filter(
+      (row) =>
+        row.view.state === 'failed' ||
+        (row.view.state === 'partial' && !partialMeansGone(row.itemId, action)),
+    )
     .map((row) => row.itemId);
 }
 
@@ -170,6 +180,8 @@ export interface SheetRunViewProps {
   phase: 'executing' | 'result';
   titleId: string;
   rows: readonly RunRow[];
+  /** The action the run was planned with; decides what a partial result means. */
+  action: CleanupAction;
   result: CleanupRunResult | null;
   cancelling: boolean;
   lost: boolean;
@@ -189,6 +201,7 @@ export function SheetRunView({
   phase,
   titleId,
   rows,
+  action,
   result,
   cancelling,
   lost,
@@ -249,7 +262,7 @@ export function SheetRunView({
         <ul className={styles.runList}>
           {rows.map((row) => {
             const display = stateDisplay(row.view.state, row.view.reason);
-            const detail = detailFor(row);
+            const detail = detailFor(row, action);
             return (
               <li key={row.itemId} className={styles.runItem}>
                 <span className={styles.itemName}>{row.label}</span>
@@ -279,7 +292,7 @@ export function SheetRunView({
           </button>
         ) : (
           <>
-            {retryableIds(rows).length > 0 ? (
+            {retryableIds(rows, action).length > 0 ? (
               <button
                 type="button"
                 className={styles.secondary}

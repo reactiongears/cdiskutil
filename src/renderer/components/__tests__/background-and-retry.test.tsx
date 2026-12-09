@@ -268,6 +268,50 @@ describe('Retry failed', () => {
     expect(screen.queryByRole('button', { name: 'Retry failed' })).not.toBeInTheDocument();
   });
 
+  it('does not re-plan a partly removed worktree: only the failed item is retried, and it succeeds', async () => {
+    const user = userEvent.setup();
+    const runs = manualRuns(['run-1', 'run-2']);
+    const { plan } = await openSheet([MERGED_A, DIRTY]);
+    const store = useUiStore.getState();
+    store.addToQueue(
+      plan.items.map((item) => ({
+        itemId: item.itemId,
+        label: item.label,
+        sizeBytes: item.sizeBytes,
+        override: false,
+      })),
+    );
+    store.setSelection('worktrees', [MERGED_A, DIRTY]);
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: plan.items.find((item) => item.itemId === DIRTY)!.requiredControls[0]!.label,
+      }),
+    );
+    await user.click(deleteButton());
+    await waitFor(() => {
+      expect(useUiStore.getState().sheet?.phase).toBe('executing');
+    });
+    runs.finish('run-1', [
+      { itemId: MERGED_A, status: 'partial', reason: 'command_failed' },
+      { itemId: DIRTY, status: 'failed', reason: 'command_failed' },
+    ]);
+    await waitFor(() => {
+      expect(useUiStore.getState().sheet?.phase).toBe('result');
+    });
+    // Main dropped the partly removed worktree; the renderer drops it too.
+    expect([...useUiStore.getState().cleanupQueue.keys()]).toEqual([DIRTY]);
+    expect([...useUiStore.getState().selection.worktrees]).toEqual([DIRTY]);
+
+    const planCreate = vi.spyOn(client, 'planCreate');
+    await user.click(screen.getByRole('button', { name: 'Retry failed' }));
+    expect(planCreate).toHaveBeenCalledTimes(1);
+    expect(planCreate).toHaveBeenCalledWith({ itemIds: [DIRTY], action: 'remove' });
+    await waitFor(() => {
+      expect(useUiStore.getState().sheet).toMatchObject({ phase: 'review' });
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('offers no retry when nothing failed or was partly removed', async () => {
     const user = userEvent.setup();
     const runs = manualRuns(['run-1']);

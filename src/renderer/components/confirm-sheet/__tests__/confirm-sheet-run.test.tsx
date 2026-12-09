@@ -16,6 +16,7 @@ import type { CleanupScenario } from '../../../ipc/scenarios';
 import { useUiStore, type QueueEntry } from '../../../state/ui-store';
 import { ConfirmSheetHost } from '../confirm-sheet-host';
 import { planErrorView } from '../plan-errors';
+import { rememberPlan } from '../plan-registry';
 
 const ROOT = '/Users/mike/Documents/_dev';
 const MERGED_A = `wt:${ROOT}/signjive/.claude/worktrees/feat-pdf-export`;
@@ -412,18 +413,41 @@ describe('result', () => {
     expect(item).toHaveTextContent('error: the branch is not fully merged');
   });
 
-  it('keeps partial and failed items flagged in the queue and selection', async () => {
+  it('drops a partly removed worktree from the queue and selection, and keeps a failed one', async () => {
     const user = userEvent.setup();
     const run = manualRun();
     await openSheet([MERGED_A, MERGED_B]);
     await startRun(user);
     run.finish([
-      { itemId: MERGED_A, status: 'removed' },
-      { itemId: MERGED_B, status: 'partial', reason: 'command_failed' },
+      { itemId: MERGED_A, status: 'partial', reason: 'command_failed' },
+      { itemId: MERGED_B, status: 'failed', reason: 'command_failed' },
     ]);
     await screen.findByRole('heading', { level: 2, name: 'Cleanup finished' });
-    expect([...useUiStore.getState().cleanupQueue.keys()]).toEqual([MERGED_B]);
-    expect([...useUiStore.getState().selection.worktrees]).toEqual([MERGED_B]);
+    const state = useUiStore.getState();
+    expect([...state.cleanupQueue.keys()]).toEqual([MERGED_B]);
+    expect([...state.selection.worktrees]).toEqual([MERGED_B]);
+    expect(state.notices).toHaveLength(0);
+    // The result view still says what happened to the partly removed worktree.
+    expect(within(rowOf(MERGED_A)).getByText('Partly removed')).toBeVisible();
+    expect(rowOf(MERGED_A)).toHaveTextContent('The worktree was removed, but its branch was kept.');
+  });
+
+  it('keeps a partly cleared worktree queued when the action was clear_build_dirs', async () => {
+    const user = userEvent.setup();
+    const run = manualRun();
+    const { planId, plan } = await loadPlan([MERGED_A]);
+    queueItems(plan);
+    for (const item of plan.items) labels.set(item.itemId, item.label);
+    rememberPlan(planId, { itemIds: [MERGED_A], action: 'clear_build_dirs' });
+    useUiStore.getState().openSheet({ source: 'queue', planId });
+    render(ui(<ConfirmSheetHost />));
+    await screen.findByText(plan.items[0]!.label);
+    await startRun(user);
+    run.finish([{ itemId: MERGED_A, status: 'partial', reason: 'command_failed' }]);
+    await screen.findByRole('heading', { level: 2, name: 'Cleanup finished' });
+    expect([...useUiStore.getState().cleanupQueue.keys()]).toEqual([MERGED_A]);
+    expect(screen.getByRole('button', { name: 'Retry failed' })).toBeVisible();
+    expect(rowOf(MERGED_A)).not.toHaveTextContent('The worktree was removed');
   });
 
   it('removes removed and already_gone ids from the queue and selection, silently', async () => {

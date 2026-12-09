@@ -192,6 +192,74 @@ describe('applyCleanupResult', () => {
     expect([...ui.selection.worktrees]).toEqual(['wt:/c', 'wt:/d', 'wt:/e']);
     expect(ui.notices).toEqual([]);
   });
+
+  it('treats a partly removed worktree as gone, unless the action was clear_build_dirs', () => {
+    const ids = ['wt:/a', 'wt:/b'];
+    const queue = (): Partial<UiState> => ({
+      cleanupQueue: new Map(ids.map((id) => [id, entry(id)])),
+      selection: { worktrees: new Set(ids), docker: new Set() },
+    });
+    seed(queue());
+    applyCleanupResult([exec('wt:/a', 'partial'), exec('wt:/b', 'failed')]);
+    expect([...useUiStore.getState().cleanupQueue.keys()]).toEqual(['wt:/b']);
+    expect([...useUiStore.getState().selection.worktrees]).toEqual(['wt:/b']);
+
+    seed(queue());
+    applyCleanupResult([exec('wt:/a', 'partial')], 'remove_with_branch');
+    expect([...useUiStore.getState().cleanupQueue.keys()]).toEqual(['wt:/b']);
+
+    seed(queue());
+    applyCleanupResult([exec('wt:/a', 'partial')], 'clear_build_dirs');
+    expect([...useUiStore.getState().cleanupQueue.keys()]).toEqual(['wt:/a', 'wt:/b']);
+  });
+
+  it('keeps a partly removed Docker item', () => {
+    const id = liveB;
+    seed({
+      cleanupQueue: new Map([[id, entry(id)]]),
+      selection: { worktrees: new Set(), docker: new Set([id]) },
+    });
+    applyCleanupResult([exec(id, 'partial')]);
+    expect([...useUiStore.getState().cleanupQueue.keys()]).toEqual([id]);
+  });
+});
+
+describe('an updated scan:result after a cleanup run', () => {
+  const without = (...ids: string[]): ScanResult =>
+    scanAt(fixture.scannedAt, {
+      worktrees: fixture.worktrees.filter((item) => !ids.includes(item.itemId)),
+    });
+
+  it('neither marks a review sheet stale nor raises a notice for what the run removed', () => {
+    applyScanResult(fixture);
+    seed({
+      cleanupQueue: new Map([[liveA, entry(liveA)]]),
+      selection: { worktrees: new Set([liveA]), docker: new Set() },
+    });
+    useUiStore.getState().openSheet({ source: 'queue', planId: 'p' });
+    useUiStore.getState().setSheetPhase('executing');
+    // The scan re-emission can land before the sheet has applied cleanup:result.
+    applyScanResult(without(liveA));
+    useUiStore.getState().setSheetPhase('result');
+    applyCleanupResult([exec(liveA, 'removed')]);
+    useUiStore.getState().openSheet({ source: 'queue', planId: 'retry' });
+    applyScanResult(without(liveA));
+
+    const ui = useUiStore.getState();
+    expect(ui.notices).toEqual([]);
+    expect(ui.cleanupQueue.size).toBe(0);
+    expect(ui.selection.worktrees.size).toBe(0);
+    expect(ui.sheet?.stale).toBe(false);
+  });
+
+  it('still tells the user when a queued item vanishes with no run in progress', () => {
+    applyScanResult(fixture);
+    seed({ cleanupQueue: new Map([[liveA, entry(liveA)]]) });
+    applyScanResult(without(liveA));
+    expect(useUiStore.getState().notices.map((n) => n.text)).toEqual([
+      '1 queued items no longer exist',
+    ]);
+  });
 });
 
 describe('sheet', () => {

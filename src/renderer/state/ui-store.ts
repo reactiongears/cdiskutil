@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { ExecResult, ItemId, ScanResult } from '@shared/contracts';
+import type { CleanupAction, ExecResult, ItemId, ScanResult } from '@shared/contracts';
+import { partialMeansGone } from './cleanup-outcome';
 import { useScanStore } from './scan-store';
 
 // No hover state lives in any store: hover is a ref plus a CSS class (spec 3.6).
@@ -60,8 +61,11 @@ export interface UiState {
   dismissNotice: (id: number) => void;
   /** Reconciles selection, queue and sheet after a final, error-free scan result. */
   reconcileScan: (result: ScanResult, options?: { markStale?: boolean }) => void;
-  /** Drops items a cleanup run removed or found already gone, silently. */
-  applyCleanupResult: (results: readonly ExecResult[]) => void;
+  /**
+   * Drops items a cleanup run removed or found already gone, silently. A partly removed worktree
+   * counts as gone too unless the run only cleared build folders (`action` defaults to 'remove').
+   */
+  applyCleanupResult: (results: readonly ExecResult[], action?: CleanupAction) => void;
 }
 
 let noticeSeq = 0;
@@ -175,7 +179,10 @@ export const useUiStore = create<UiState>()((set) => ({
         patch.selection = withoutIds(state.selection, gone);
         patch.cleanupQueue = queueWithout(state.cleanupQueue, gone);
       }
-      if (vanishedFromQueue.length > 0) {
+      // While a run is executing or its result is showing, an item vanishing from the scan is that
+      // run's own doing (main re-emits the scan without what it removed): not worth a notice.
+      const runInProgress = state.sheet !== null && state.sheet.phase !== 'review';
+      if (vanishedFromQueue.length > 0 && !runInProgress) {
         noticeSeq += 1;
         patch.notices = [
           ...state.notices,
@@ -185,10 +192,15 @@ export const useUiStore = create<UiState>()((set) => ({
       return patch;
     });
   },
-  applyCleanupResult: (results) => {
+  applyCleanupResult: (results, action = 'remove') => {
     const gone = new Set<ItemId>(
       results
-        .filter((r) => r.status === 'removed' || r.status === 'already_gone')
+        .filter(
+          (r) =>
+            r.status === 'removed' ||
+            r.status === 'already_gone' ||
+            (r.status === 'partial' && partialMeansGone(r.itemId, action)),
+        )
         .map((r) => r.itemId),
     );
     if (gone.size === 0) return;
@@ -200,8 +212,11 @@ export const useUiStore = create<UiState>()((set) => ({
 }));
 
 /** Standalone form for non-React callers (IPC event handlers). */
-export function applyCleanupResult(results: readonly ExecResult[]): void {
-  useUiStore.getState().applyCleanupResult(results);
+export function applyCleanupResult(
+  results: readonly ExecResult[],
+  action?: CleanupAction,
+): void {
+  useUiStore.getState().applyCleanupResult(results, action);
 }
 
 // A new scan starts in the foreground: the background flag only lasts for the scan it was set on.

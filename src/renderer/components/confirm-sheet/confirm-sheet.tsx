@@ -190,6 +190,10 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   const reassurance = useMemo(() => buildReassurance(included), [included]);
   const typedUnmet = hasUnmetTypedConfirm(items, controls);
 
+  // What this plan was made with: decides what a partial result means and what Retry/Re-plan ask for.
+  const request = recallPlan(planId);
+  const action = request?.action ?? 'remove';
+
   const runRows = useMemo<RunRow[]>(() => {
     if (run.lost && !run.result) return [];
     const labels = new Map(items.map((item) => [item.itemId, item.label]));
@@ -211,7 +215,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
     if (runResult) {
       if (appliedRunId.current !== runResult.runId) {
         appliedRunId.current = runResult.runId;
-        applyCleanupResult(runResult.results);
+        applyCleanupResult(runResult.results, action);
       }
     } else if (!runLost) {
       return;
@@ -221,7 +225,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
     inFlight.current = false;
     update({ busy: false });
     setSheetPhase('result');
-  }, [phase, runResult, runLost, applyCleanupResult, setSheetPhase, update]);
+  }, [phase, runResult, runLost, action, applyCleanupResult, setSheetPhase, update]);
 
   // A retry opens a new plan's Review: land on Cancel, like a freshly opened sheet.
   useEffect(() => {
@@ -304,11 +308,9 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   };
 
   // What Re-plan asks for again: the ids and action this plan was made with.
-  const request = recallPlan(planId);
   const replanIds: readonly ItemId[] | null = plan
     ? plan.items.map((item) => item.itemId)
     : (request?.itemIds ?? (source === 'queue' && queue.size > 0 ? [...queue.keys()] : null));
-  const action = request?.action ?? 'remove';
 
   const replan = async (): Promise<void> => {
     if (!replanIds || inFlight.current) return;
@@ -331,7 +333,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
 
   // Retry failed: a new plan for the failed and partly removed items only, with the same action.
   // Skipped items are left out; skipped_changed ones need a fresh plan from the queue.
-  const retryIds = retryableIds(runRows);
+  const retryIds = retryableIds(runRows, action);
   const retry = async (): Promise<void> => {
     if (retryIds.length === 0 || session.replanning) return;
     update({ replanning: true, error: null });
@@ -416,6 +418,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
           phase={sheet.phase}
           titleId={titleId}
           rows={runRows}
+          action={action}
           result={runResult}
           cancelling={run.cancelling}
           lost={runLost}
