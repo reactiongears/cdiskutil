@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ToolStatus, ToolsStatus } from '@shared/contracts';
+import { isBelowRecommended } from '../../components/agent-copy';
 import styles from './settings.module.css';
 
 /** Squash detection needs `git merge-tree --write-tree`, added in git 2.38. */
@@ -29,8 +30,13 @@ function notesFor(key: keyof ToolsStatus, tool: ToolStatus): string[] {
     notes.push('git is older than 2.38, so squash-merge detection is off.');
   }
   if (key === 'claude' && !tool.compatible) {
+    const required = tool.requiredVersion;
     notes.push(
-      'This claude version is older than the Claude Agent SDK supports. Update Claude Code to use summaries and chat.',
+      `This claude version is older than cdiskutil supports${required ? ` (needs ${required} or newer)` : ''}. Run \`claude update\` to use summaries and chat.`,
+    );
+  } else if (key === 'claude' && isBelowRecommended(tool)) {
+    notes.push(
+      `This claude version is older than the recommended ${tool.recommendedVersion ?? ''}. Summaries and chat still work; run \`claude update\` to get the version cdiskutil was built against.`,
     );
   }
   return notes;

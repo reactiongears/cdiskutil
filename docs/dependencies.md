@@ -46,7 +46,7 @@ Recorded result: Node 22.22.2 (tests and tooling), Electron 45.6.2 (Node 24.23.0
 ### Agent SDK constraints
 
 - **zod major used by the SDK's `tool()`: 4.** `@anthropic-ai/claude-agent-sdk@0.3.337` declares the peer dependency `zod ^4.0.0`, so `src/shared/contracts` uses zod 4 (installed: 4.6.7). Do not downgrade to zod 3.
-- **Minimum `claude` CLI version for this SDK pin: 2.1.337.** The SDK package reports `claudeCodeVersion: 2.1.337`; `ToolLocator` compares the user's installed `claude` against this value and treats anything older as incompatible.
+- **`claude` CLI version floor: 2.1.311 (tested minimum). Recommended: 2.1.337 (the SDK pin).** The hard floor (`CLAUDE_MIN_VERSION` in `src/node/tool-locator.ts`) is the oldest `claude` the real agent probe (`npm run probe:agent`) has actually passed with, 2.1.311. Below it `ToolLocator` reports `compatible: false` and the agent host is not started (`TOOL_MISSING`, "too old"). The SDK package reports `claudeCodeVersion: 2.1.337`; that is kept as `RECOMMENDED_CLAUDE_VERSION` and is non-blocking: a `claude` between 2.1.311 and 2.1.337 works, and Settings shows an "older than recommended" note. `tools:status` exposes `requiredVersion` and `recommendedVersion` for `claude` so the UI can word both cases. Raise the floor only after re-running the probe on a newer minimum.
 - **Peer dependencies resolved automatically (not listed in `package.json`):** `@anthropic-ai/sdk` (>= 0.93.0) and `@modelcontextprotocol/sdk` (^1.29.0). npm installs them from the SDK's peer ranges and `package-lock.json` pins the resolved versions. The platform binary package `@anthropic-ai/claude-agent-sdk-darwin-arm64` is an optional dependency of the SDK and also comes from the lockfile.
 
 ### Agent probe (CDU029)
@@ -56,7 +56,7 @@ Recorded result: Node 22.22.2 (tests and tooling), Electron 45.6.2 (Node 24.23.0
 Recorded outcome (2026-12-09): **pass.**
 
 - SDK `@anthropic-ai/claude-agent-sdk` 0.3.337.
-- `claude` located by ToolLocator: `/opt/homebrew/bin/claude` -> `/opt/homebrew/Caskroom/claude-code/2.1.311/claude`, version **2.1.311**. That is below the pinned minimum 2.1.337, so ToolLocator reports it as incompatible. The probe still passed with it. A newer `~/.local/bin/claude` (2.1.330) was on the machine too, but ToolLocator checks `/opt/homebrew/bin` first.
+- `claude` located by ToolLocator: `/opt/homebrew/bin/claude` -> `/opt/homebrew/Caskroom/claude-code/2.1.311/claude`, version **2.1.311**. This is the tested minimum: it is the version the hard floor is set to. It is below the recommended 2.1.337, so Settings shows the non-blocking "older than recommended" note. The probe passed with it. A newer `~/.local/bin/claude` (2.1.330) was on the machine too, but ToolLocator checks `/opt/homebrew/bin` first.
 - init: `tools` = `mcp__cdu_read__git_log`, `mcp__cdu_read__grep`, `mcp__cdu_read__read_file` (no built-ins), `mcp_servers` = `cdu_read` (source `sdk`, connected), `permissionMode` = `default`. Result: `success`, and the output parsed as `{one_line, full}`.
 
 Findings recorded by the probe:

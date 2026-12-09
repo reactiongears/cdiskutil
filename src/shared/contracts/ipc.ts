@@ -70,6 +70,9 @@ export const ToolStatusSchema = z.strictObject({
   path: z.string().max(4096).nullable(),
   version: z.string().max(128).nullable(),
   compatible: z.boolean(),
+  /** claude only: minimum version (hard floor) and the SDK's recommended version. */
+  requiredVersion: z.string().max(128).optional(),
+  recommendedVersion: z.string().max(128).optional(),
 });
 export type ToolStatus = z.infer<typeof ToolStatusSchema>;
 

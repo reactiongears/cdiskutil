@@ -68,7 +68,9 @@ describe('SettingsScreen', () => {
   it('removes a root through settings:set', async () => {
     const client = await mount();
     const setSpy = vi.spyOn(client, 'settingsSet');
-    await userEvent.click(screen.getByRole('button', { name: 'Remove /Users/mike/Documents/_dev' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Remove /Users/mike/Documents/_dev' }),
+    );
     await waitFor(() => expect(useSettingsStore.getState().devRoots).toEqual([]));
     expect(setSpy).toHaveBeenCalledWith({ devRoots: [] });
   });
@@ -141,7 +143,7 @@ describe('SettingsScreen', () => {
     expect(within(docker).getByText('27.4.0')).toBeInTheDocument();
     expect(within(docker).getByText('/usr/local/bin/docker')).toBeInTheDocument();
     const claude = screen.getByTestId('tool-claude');
-    expect(within(claude).getByText('2.1.0')).toBeInTheDocument();
+    expect(within(claude).getByText('2.1.400')).toBeInTheDocument();
     expect(within(claude).getByText('/usr/local/bin/claude')).toBeInTheDocument();
     expect(screen.queryByText(/squash-merge detection is off/)).not.toBeInTheDocument();
     expect(screen.queryByText(/older than the Claude Agent SDK/)).not.toBeInTheDocument();
@@ -167,7 +169,12 @@ describe('SettingsScreen', () => {
             value: {
               ...status.value,
               git: { ...status.value.git, version: '2.37.1' },
-              claude: { ...status.value.claude, version: '0.9.0', compatible: false },
+              claude: {
+                ...status.value.claude,
+                version: '2.1.300',
+                compatible: false,
+                requiredVersion: '2.1.311',
+              },
             },
           }),
       },
@@ -175,7 +182,38 @@ describe('SettingsScreen', () => {
     const git = await screen.findByTestId('tool-git');
     expect(within(git).getByText(/squash-merge detection is off/)).toBeInTheDocument();
     const claude = screen.getByTestId('tool-claude');
-    expect(within(claude).getByText(/older than the Claude Agent SDK supports/)).toBeInTheDocument();
+    expect(
+      within(claude).getByText(/older than cdiskutil supports \(needs 2\.1\.311/),
+    ).toBeInTheDocument();
+  });
+
+  it('notes a claude between the required and recommended versions without blocking', async () => {
+    const base = createFakeClient();
+    const status = await base.toolsStatus();
+    base.dispose();
+    if (!status.ok) throw new Error('fake tools:status failed');
+    await mount(
+      {},
+      {
+        toolsStatus: () =>
+          Promise.resolve({
+            ok: true as const,
+            value: {
+              ...status.value,
+              claude: { ...status.value.claude, version: '2.1.320', compatible: true },
+            },
+          }),
+      },
+    );
+    const claude = await screen.findByTestId('tool-claude');
+    expect(within(claude).getByText(/older than the recommended 2\.1\.337/)).toBeInTheDocument();
+    expect(within(claude).queryByText(/older than cdiskutil supports/)).not.toBeInTheDocument();
+  });
+
+  it('shows no claude note when it is at or above the recommended version', async () => {
+    await mount({});
+    const claude = await screen.findByTestId('tool-claude');
+    expect(within(claude).queryByText(/older than/)).not.toBeInTheDocument();
   });
 });
 

@@ -1,7 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DockerInfo, DockerItem, ScanResult } from '@shared/contracts';
+import type {
+  DockerInfo,
+  DockerItem,
+  IpcResult,
+  ScanResult,
+  ToolsStatus,
+  ToolStatus,
+} from '@shared/contracts';
 import { reasonCopy } from '@lib/safety/display';
 import { Sidebar } from '../../../components/sidebar';
 import { clearResourceCache } from '../../../hooks/use-keyed-resource';
@@ -27,6 +34,25 @@ function mount(scan: ScanResult = buildFixtureScan(), withSidebar = false): void
       <DockerScreen />
     </ClientProvider>,
   );
+}
+
+function claudeStatus(claude: Partial<ToolStatus>): IpcResult<ToolsStatus> {
+  return {
+    ok: true as const,
+    value: {
+      git: { found: true, path: '/usr/bin/git', version: '2.47.1', compatible: true },
+      docker: { found: true, path: '/usr/local/bin/docker', version: '27.4.0', compatible: true },
+      claude: {
+        found: true,
+        path: '/usr/local/bin/claude',
+        version: '2.1.400',
+        compatible: true,
+        requiredVersion: '2.1.311',
+        recommendedVersion: '2.1.337',
+        ...claude,
+      },
+    },
+  };
 }
 
 beforeEach(() => {
@@ -251,6 +277,30 @@ describe('Docker screen: state banners', () => {
 });
 
 describe('Docker screen: detail panel', () => {
+  it.each([
+    [
+      'not installed',
+      { found: false, path: null, version: null, compatible: false },
+      'Install Claude Code (the `claude` CLI) and sign in.',
+    ],
+    [
+      'too old',
+      { version: '2.1.300', compatible: false },
+      'Your Claude Code is version 2.1.300; cdiskutil needs 2.1.311 or newer. Run `claude update`.',
+    ],
+  ])('explains an unavailable agent when claude is %s', async (_name, claude, copy) => {
+    vi.spyOn(client, 'summaryGet').mockResolvedValue({
+      ok: true,
+      value: { state: 'unavailable', reason: 'agent_unavailable' },
+    });
+    vi.spyOn(client, 'toolsStatus').mockResolvedValue(claudeStatus(claude));
+    mount();
+    await userEvent.click(screen.getByRole('button', { name: /^foundana_pgdata/ }));
+    const panel = screen.getByRole('complementary', { name: 'Selected Docker item' });
+    expect(await within(panel).findByText(copy)).toBeInTheDocument();
+    expect(within(panel).queryByText(/Make sure the Claude CLI/)).toBeNull();
+  });
+
   it("shows loading, then the safety reasons and Claude's read", async () => {
     const real = client.dockerDetails.bind(client);
     let release: () => void = () => undefined;

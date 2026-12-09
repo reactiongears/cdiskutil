@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CommandResult, ExecHardenedOptions } from '../exec/exec-core';
 import {
   CLAUDE_MIN_VERSION,
+  RECOMMENDED_CLAUDE_VERSION,
   compareVersions,
   DOCKER_APP_BIN,
   parseVersion,
@@ -10,6 +11,10 @@ import {
   type ToolLocatorDeps,
 } from '../tool-locator';
 
+const CLAUDE_VERSIONS = {
+  requiredVersion: CLAUDE_MIN_VERSION,
+  recommendedVersion: RECOMMENDED_CLAUDE_VERSION,
+};
 const HOME = '/Users/me';
 const UID = 501;
 
@@ -203,6 +208,7 @@ describe('ToolLocator', () => {
       path: '/Users/me/.npm-global/lib/claude/cli',
       version: '2.1.337',
       compatible: true,
+      ...CLAUDE_VERSIONS,
     });
     const probe = exec.mock.calls.find(([bin]) => bin === '/bin/zsh');
     expect(probe?.[2].timeoutMs).toBeGreaterThan(0);
@@ -223,13 +229,15 @@ describe('ToolLocator', () => {
   it('reports an older claude as incompatible, and an unreadable version as incompatible', async () => {
     const old = setup({
       files: { [`${HOME}/.local/bin/claude`]: {} },
-      versions: { [`${HOME}/.local/bin/claude`]: '2.1.336 (Claude Code)' },
+      versions: { [`${HOME}/.local/bin/claude`]: '2.1.310 (Claude Code)' },
     });
     await expect(old.locator.locate('claude')).resolves.toEqual({
       found: true,
       path: `${HOME}/.local/bin/claude`,
-      version: '2.1.336',
+      version: '2.1.310',
       compatible: false,
+      ...CLAUDE_VERSIONS,
+      ...CLAUDE_VERSIONS,
     });
     const broken = setup({ files: { [`${HOME}/.local/bin/claude`]: {} } });
     await expect(broken.locator.locate('claude')).resolves.toEqual({
@@ -237,6 +245,33 @@ describe('ToolLocator', () => {
       path: `${HOME}/.local/bin/claude`,
       version: null,
       compatible: false,
+      ...CLAUDE_VERSIONS,
+      ...CLAUDE_VERSIONS,
+    });
+  });
+
+  it('accepts the tested minimum as compatible and still reports the recommended version', async () => {
+    const { locator } = setup({
+      files: { [`${HOME}/.local/bin/claude`]: {} },
+      versions: { [`${HOME}/.local/bin/claude`]: '2.1.311 (Claude Code)' },
+    });
+    await expect(locator.locate('claude')).resolves.toEqual({
+      found: true,
+      path: `${HOME}/.local/bin/claude`,
+      version: '2.1.311',
+      compatible: true,
+      ...CLAUDE_VERSIONS,
+    });
+  });
+
+  it('reports the required and recommended versions when claude is not found', async () => {
+    const { locator } = setup({ files: {}, probePath: null });
+    await expect(locator.locate('claude')).resolves.toEqual({
+      found: false,
+      path: null,
+      version: null,
+      compatible: false,
+      ...CLAUDE_VERSIONS,
     });
   });
 
@@ -256,6 +291,7 @@ describe('ToolLocator', () => {
       path: `${HOME}/.local/bin/claude`,
       version: '2.1.400',
       compatible: true,
+      ...CLAUDE_VERSIONS,
     });
   });
 
@@ -266,7 +302,7 @@ describe('ToolLocator', () => {
         [`${HOME}/.local/bin/claude`]: {},
       },
       versions: {
-        '/opt/homebrew/bin/claude': '2.1.311 (Claude Code)',
+        '/opt/homebrew/bin/claude': '2.1.300 (Claude Code)',
         [`${HOME}/.local/bin/claude`]: '2.1.340 (Claude Code)',
       },
     });
@@ -275,6 +311,7 @@ describe('ToolLocator', () => {
       path: `${HOME}/.local/bin/claude`,
       version: '2.1.340',
       compatible: true,
+      ...CLAUDE_VERSIONS,
     });
   });
 
@@ -285,15 +322,16 @@ describe('ToolLocator', () => {
         [`${HOME}/.local/bin/claude`]: {},
       },
       versions: {
-        '/opt/homebrew/bin/claude': '2.1.311 (Claude Code)',
-        [`${HOME}/.local/bin/claude`]: '2.1.330 (Claude Code)',
+        '/opt/homebrew/bin/claude': '2.1.300 (Claude Code)',
+        [`${HOME}/.local/bin/claude`]: '2.1.310 (Claude Code)',
       },
     });
     await expect(locator.locate('claude')).resolves.toEqual({
       found: true,
       path: `${HOME}/.local/bin/claude`,
-      version: '2.1.330',
+      version: '2.1.310',
       compatible: false,
+      ...CLAUDE_VERSIONS,
     });
   });
 
@@ -313,6 +351,7 @@ describe('ToolLocator', () => {
       path: '/opt/homebrew/bin/claude',
       version: '2.1.337',
       compatible: true,
+      ...CLAUDE_VERSIONS,
     });
     expect(exec.mock.calls.some(([bin]) => bin === `${HOME}/.local/bin/claude`)).toBe(false);
   });
@@ -354,8 +393,10 @@ describe('version helpers', () => {
     expect(parseVersion('Docker version 28.3.2, build 578ccf6')).toBe('28.3.2');
     expect(parseVersion('2.1.337 (Claude Code)')).toBe('2.1.337');
     expect(parseVersion('nonsense')).toBeNull();
-    expect(compareVersions('2.1.337', CLAUDE_MIN_VERSION)).toBe(0);
+    expect(compareVersions('2.1.311', CLAUDE_MIN_VERSION)).toBe(0);
     expect(compareVersions('2.10.0', '2.9.9')).toBeGreaterThan(0);
-    expect(compareVersions('2.1.336', CLAUDE_MIN_VERSION)).toBeLessThan(0);
+    expect(compareVersions('2.1.310', CLAUDE_MIN_VERSION)).toBeLessThan(0);
+    expect(CLAUDE_MIN_VERSION).toBe('2.1.311');
+    expect(RECOMMENDED_CLAUDE_VERSION).toBe('2.1.337');
   });
 });

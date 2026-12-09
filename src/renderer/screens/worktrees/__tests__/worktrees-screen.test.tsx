@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ScanResult, WorktreeItem } from '@shared/contracts';
+import type {
+  IpcResult,
+  ScanResult,
+  ToolsStatus,
+  ToolStatus,
+  WorktreeItem,
+} from '@shared/contracts';
 import { reasonCopy } from '@lib/safety/display';
 import { clearResourceCache } from '../../../hooks/use-keyed-resource';
 import { ClientProvider } from '../../../ipc/client';
@@ -43,6 +49,25 @@ afterEach(() => {
   client.dispose();
   vi.restoreAllMocks();
 });
+
+function claudeStatus(claude: Partial<ToolStatus>): IpcResult<ToolsStatus> {
+  return {
+    ok: true as const,
+    value: {
+      git: { found: true, path: '/usr/bin/git', version: '2.47.1', compatible: true },
+      docker: { found: false, path: null, version: null, compatible: false },
+      claude: {
+        found: true,
+        path: '/usr/local/bin/claude',
+        version: '2.1.400',
+        compatible: true,
+        requiredVersion: '2.1.311',
+        recommendedVersion: '2.1.337',
+        ...claude,
+      },
+    },
+  };
+}
 
 function scanWithout(predicate: (item: WorktreeItem) => boolean): ScanResult {
   const scan = buildFixtureScan();
@@ -324,6 +349,26 @@ describe('Worktrees screen: summaries', () => {
         'signjive/fix-auth-redirect · last touched 3 days ago · 7 files uncommitted',
       );
     });
+  });
+
+  it.each([
+    [
+      'not installed',
+      { found: false, path: null, version: null, compatible: false },
+      'Install Claude Code (the `claude` CLI) and sign in.',
+    ],
+    [
+      'too old',
+      { version: '2.1.300', compatible: false },
+      'Your Claude Code is version 2.1.300; cdiskutil needs 2.1.311 or newer. Run `claude update`.',
+    ],
+  ])('explains an unavailable agent when claude is %s', async (_name, claude, copy) => {
+    mount({ summaries: 'agent_unavailable' });
+    vi.spyOn(client, 'toolsStatus').mockResolvedValue(claudeStatus(claude));
+    await openRow('foundana/rag-eval');
+    const panel = screen.getByRole('complementary', { name: 'Selected worktree' });
+    expect(await within(panel).findByText(copy)).toBeInTheDocument();
+    expect(within(panel).queryByText(/Make sure the Claude CLI/)).toBeNull();
   });
 
   it('does not call summary:get on its own when auto-generate is off', async () => {

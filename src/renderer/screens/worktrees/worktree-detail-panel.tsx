@@ -3,8 +3,10 @@ import type { CleanupAction, ItemId, SummaryState, WorktreeItem } from '@shared/
 import { formatBytes } from '@lib/format/format';
 import { reasonCopy } from '@lib/safety/display';
 import { cx } from '../../components/cx';
+import { agentUnavailableCopy } from '../../components/agent-copy';
 import { StatusMessage } from '../../components/status-message';
 import { invalidateResource, useKeyedResource } from '../../hooks/use-keyed-resource';
+import { useClaudeTool } from '../../hooks/use-claude-tool';
 import { useClient } from '../../ipc/client';
 import { useSettingsStore } from '../../state/settings-store';
 import { useUiStore } from '../../state/ui-store';
@@ -52,6 +54,9 @@ function SummarySection({
     client.summaryGet(item.itemId),
   );
   const state: SummaryState | undefined = regenerated ?? resource.data;
+  const claudeTool = useClaudeTool(
+    state?.state === 'unavailable' && state.reason === 'agent_unavailable',
+  );
   const facts = gitFacts(item, now);
 
   const regenerate = (): void => {
@@ -120,7 +125,11 @@ function SummarySection({
   } else {
     body = (
       <>
-        <p className={styles.muted}>{UNAVAILABLE_COPY[state.reason]}</p>
+        <p className={styles.muted}>
+          {state.reason === 'agent_unavailable'
+            ? agentUnavailableCopy(claudeTool, UNAVAILABLE_COPY.agent_unavailable)
+            : UNAVAILABLE_COPY[state.reason]}
+        </p>
         <p className={styles.facts}>{facts}</p>
       </>
     );

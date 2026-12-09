@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import type { ToolStatus } from '@shared/contracts';
+import { agentUnavailableCopy } from '../agent-copy';
 import styles from './chat.module.css';
 
 export const SUGGESTIONS = [
@@ -13,10 +15,20 @@ export type ChatAccess = 'checking' | 'ok' | 'signed_out' | 'expired' | 'unavail
 export interface AccessNoticeProps {
   access: Exclude<ChatAccess, 'ok' | 'checking'>;
   onRetry: () => void;
+  /** The claude entry of tools:status, when known; picks the "unavailable" wording. */
+  claude?: ToolStatus | null;
+}
+
+const UNAVAILABLE_FALLBACK =
+  'Chat is unavailable right now. Check that Claude Code (the `claude` CLI) is installed and up to date.';
+
+/** Renders `code` spans inside a plain string. */
+function withCode(text: string): ReactNode[] {
+  return text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
 /** Copy for every state where chat cannot be used; the input stays disabled meanwhile. */
-export function AccessNotice({ access, onRetry }: AccessNoticeProps): ReactNode {
+export function AccessNotice({ access, onRetry, claude = null }: AccessNoticeProps): ReactNode {
   return (
     <div className={styles.notice}>
       {access === 'signed_out' ? (
@@ -30,7 +42,7 @@ export function AccessNotice({ access, onRetry }: AccessNoticeProps): ReactNode 
         </p>
       ) : null}
       {access === 'unavailable' ? (
-        <p>Chat is unavailable right now. Make sure the Claude CLI is installed.</p>
+        <p>{withCode(agentUnavailableCopy(claude, UNAVAILABLE_FALLBACK))}</p>
       ) : null}
       <button type="button" className={styles.secondary} onClick={onRetry}>
         Check again
@@ -43,10 +55,16 @@ export interface ChatEmptyStateProps {
   access: ChatAccess;
   onPick: (text: string) => void;
   onRetry: () => void;
+  claude?: ToolStatus | null;
 }
 
 /** Shown before the first message: suggestion chips, or the reason chat is unavailable. */
-export function ChatEmptyState({ access, onPick, onRetry }: ChatEmptyStateProps): ReactNode {
+export function ChatEmptyState({
+  access,
+  onPick,
+  onRetry,
+  claude = null,
+}: ChatEmptyStateProps): ReactNode {
   return (
     <div className={styles.empty}>
       <p className={styles.emptyLead}>
@@ -71,7 +89,7 @@ export function ChatEmptyState({ access, onPick, onRetry }: ChatEmptyStateProps)
         </ul>
       ) : null}
       {access !== 'ok' && access !== 'checking' ? (
-        <AccessNotice access={access} onRetry={onRetry} />
+        <AccessNotice access={access} onRetry={onRetry} claude={claude} />
       ) : null}
     </div>
   );

@@ -204,11 +204,23 @@ describe('tools:status through ToolLocator', () => {
       path: '/usr/local/bin/claude',
       version: '2.1.400',
       compatible: true,
+      requiredVersion: '2.1.311',
+      recommendedVersion: '2.1.337',
     });
   });
 
   it('flags a claude CLI older than the minimum as incompatible', async () => {
     const status = await statusFor('2.0.9');
-    expect(status.claude).toMatchObject({ found: true, version: '2.0.9', compatible: false });
+    expect(status.claude).toMatchObject({
+      found: true,
+      version: '2.0.9',
+      compatible: false,
+      requiredVersion: '2.1.311',
+    });
+  });
+
+  it('accepts the tested minimum claude CLI', async () => {
+    const status = await statusFor('2.1.311');
+    expect(status.claude).toMatchObject({ version: '2.1.311', compatible: true });
   });
 });

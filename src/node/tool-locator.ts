@@ -13,6 +13,9 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
 import { execFileHardened, type CommandResult, type ExecHardenedOptions } from './exec/exec-core';
 import { MINIMAL_PATH } from './exec/command-policy';
+import { compareVersions } from '@lib/version/compare-versions';
+
+export { compareVersions };
 
 export type ToolName = 'git' | 'docker' | 'claude';
 
@@ -21,10 +24,17 @@ export interface ToolStatus {
   path: string | null;
   version: string | null;
   compatible: boolean;
+  /** claude only: the hard floor `compatible` is judged against. */
+  requiredVersion?: string;
+  /** claude only: the version the pinned Agent SDK was built against (non-blocking). */
+  recommendedVersion?: string;
 }
 
-/** Minimum claude CLI for the pinned Agent SDK (docs/dependencies.md). */
-export const CLAUDE_MIN_VERSION = '2.1.337';
+/** Hard floor for the claude CLI: the oldest version the agent probe was run against (docs/dependencies.md). */
+export const CLAUDE_MIN_VERSION = '2.1.311';
+
+/** The claude CLI version bundled with the pinned Agent SDK; older is allowed but flagged. */
+export const RECOMMENDED_CLAUDE_VERSION = '2.1.337';
 
 export const DOCKER_APP_BIN = '/Applications/Docker.app/Contents/Resources/bin';
 const XCODE_SELECT = '/usr/bin/xcode-select';
@@ -74,17 +84,6 @@ function defaultDeps(): ToolLocatorDeps {
     shell,
     tmpDirs: ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders', tmpdir()],
   };
-}
-
-/** Compares dotted numeric versions; returns <0, 0 or >0. */
-export function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map((n) => Number.parseInt(n, 10));
-  const pb = b.split('.').map((n) => Number.parseInt(n, 10));
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
 }
 
 export function parseVersion(output: string): string | null {
@@ -143,8 +142,9 @@ export class ToolLocator {
   async locate(tool: ToolName): Promise<ToolStatus> {
     const status =
       tool === 'claude' ? await this.locateHighest(tool) : await this.locateFirst(tool);
-    this.resolved.set(tool, status);
-    return status;
+    const result = tool === 'claude' ? withClaudeVersions(status) : status;
+    this.resolved.set(tool, result);
+    return result;
   }
 
   /** git and docker: the first acceptable candidate in order wins. */
@@ -289,6 +289,14 @@ export class ToolLocator {
       maxBuffer: 1024 * 1024,
     };
   }
+}
+
+function withClaudeVersions(status: ToolStatus): ToolStatus {
+  return {
+    ...status,
+    requiredVersion: CLAUDE_MIN_VERSION,
+    recommendedVersion: RECOMMENDED_CLAUDE_VERSION,
+  };
 }
 
 function notFound(): ToolStatus {

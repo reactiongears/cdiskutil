@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { CHAT_TEXT_MAX, type AuthStatus } from '@shared/contracts';
+import { useClaudeTool } from '../../hooks/use-claude-tool';
 import { useClient } from '../../ipc/client';
 import { useChatStore, type ChatMessage } from '../../state/chat-store';
 import { AccessNotice, ChatEmptyState, type ChatAccess } from './chat-empty-state';
@@ -117,6 +118,7 @@ export function ChatPanel(): ReactNode {
   else if (auth !== 'signed_in') access = auth === 'signed_out' ? 'signed_out' : 'unavailable';
   else access = expired ? 'expired' : 'ok';
   const canChat = access === 'ok';
+  const claudeTool = useClaudeTool(access === 'unavailable');
 
   const send = useCallback(
     async (raw: string): Promise<void> => {
@@ -217,13 +219,14 @@ export function ChatPanel(): ReactNode {
               void send(text);
             }}
             onRetry={retryAccess}
+            claude={claudeTool}
           />
         )}
       </div>
 
       <div className={styles.footer}>
         {hasMessages && access !== 'ok' && access !== 'checking' ? (
-          <AccessNotice access={access} onRetry={retryAccess} />
+          <AccessNotice access={access} onRetry={retryAccess} claude={claudeTool} />
         ) : null}
         {sendError ? (
           <p className={chat.sendError} role="alert">

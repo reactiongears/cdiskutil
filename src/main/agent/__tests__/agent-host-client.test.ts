@@ -237,6 +237,35 @@ describe('AgentHostClient', () => {
     client.stop();
   });
 
+  it('fails with TOOL_MISSING and does not fork when claude is below the required version', async () => {
+    const tooOld: ToolStatus = {
+      ...found('/opt/homebrew/bin/claude'),
+      version: '2.1.310',
+      compatible: false,
+    };
+    const { client, children } = makeClient(okHandler, tooOld);
+    await expect(client.authStatus()).rejects.toMatchObject({
+      code: 'TOOL_MISSING',
+      message: expect.stringContaining('too old'),
+    });
+    expect(children).toHaveLength(0);
+    client.stop();
+  });
+
+  it('runs with a claude between the required and recommended versions', async () => {
+    const atFloor: ToolStatus = {
+      ...found('/opt/homebrew/bin/claude'),
+      version: '2.1.311',
+      compatible: true,
+      requiredVersion: '2.1.311',
+      recommendedVersion: '2.1.337',
+    };
+    const { client, children } = makeClient(okHandler, atFloor);
+    await client.authStatus();
+    expect(children).toHaveLength(1);
+    client.stop();
+  });
+
   it('turns an agent error message into a thrown taxonomy error', async () => {
     const { client } = makeClient((req) =>
       req.type === 'configure'

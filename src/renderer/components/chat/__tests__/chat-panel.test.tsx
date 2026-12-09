@@ -210,6 +210,39 @@ describe('ChatPanel', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 
+  it.each([
+    [
+      'not installed',
+      { found: false, path: null, version: null, compatible: false },
+      'Install Claude Code (the claude CLI) and sign in.',
+    ],
+    [
+      'too old',
+      { version: '2.1.300', compatible: false },
+      'Your Claude Code is version 2.1.300; cdiskutil needs 2.1.311 or newer. Run claude update.',
+    ],
+  ])('says why chat is unavailable when claude is %s', async (_name, claude, copy) => {
+    const base = makeClient({ auth: 'signed_out' });
+    const status = await base.toolsStatus();
+    if (!status.ok) throw new Error('fake tools:status failed');
+    const client: CduClient = {
+      ...base,
+      authStatus: () => Promise.resolve({ ok: true as const, value: { state: 'unavailable' } }),
+      toolsStatus: () =>
+        Promise.resolve({
+          ok: true as const,
+          value: { ...status.value, claude: { ...status.value.claude, ...claude } },
+        }),
+    };
+    renderWith(client, <ChatPanel />);
+
+    expect(
+      await screen.findByText((_content, el) => el?.tagName === 'P' && el.textContent === copy),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Make sure the Claude CLI/)).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Message Claude' })).toBeDisabled();
+  });
+
   it('shows the auth-expired state when chat:send is rejected', async () => {
     const user = userEvent.setup();
     const client = makeClient({ auth: 'expired' });

@@ -775,7 +775,14 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
       docker: dockerFound
         ? { found: true, path: '/usr/local/bin/docker', version: '27.4.0', compatible: true }
         : { found: false, path: null, version: null, compatible: false },
-      claude: { found: true, path: '/usr/local/bin/claude', version: '2.1.0', compatible: true },
+      claude: {
+        found: true,
+        path: '/usr/local/bin/claude',
+        version: '2.1.400',
+        compatible: true,
+        requiredVersion: '2.1.311',
+        recommendedVersion: '2.1.337',
+      },
     };
   };
 
