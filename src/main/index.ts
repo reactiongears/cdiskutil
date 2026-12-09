@@ -28,7 +28,6 @@ import { createMainWindow, hardenSession, hardenWebContents, resolveRendererUrl 
 
 const PRELOAD_PATH = join(import.meta.dirname, '../preload/index.cjs');
 const RENDERER_BUNDLE_DIR = join(import.meta.dirname, '../renderer');
-const selftest = process.env['CDU_SELFTEST'] === '1';
 
 // Dev-only overrides. Read only in dev and in the smoke build mode, and never by a packaged app;
 // the production bundle drops this block and the code behind it.
@@ -37,11 +36,16 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'smoke') {
   devOverrides = readDevOverrides(process.env, { isPackaged: app.isPackaged });
 }
 
+// The self-test (CDU_SELFTEST=1, a dev override) hides the window and skips the single-instance
+// lock. It is unreachable in a packaged app: readDevOverrides ignores it there, and the
+// isPackaged check below holds even if a smoke-mode bundle were ever packaged.
+const selftest = devOverrides.selftest === true && !app.isPackaged;
+
 // Must happen before 'ready'.
 if (devOverrides.userDataDir !== undefined) {
   mkdirSync(devOverrides.userDataDir, { recursive: true, mode: 0o700 });
   app.setPath('userData', devOverrides.userDataDir);
-} else if (selftest && !app.isPackaged) {
+} else if (selftest) {
   // The self-test never touches the real cache.
   const dir = join(tmpdir(), 'cdu-selftest-userdata');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -52,7 +56,7 @@ if (devOverrides.userDataDir !== undefined) {
 // discovers repos from the Claude project logs under HOME) and, without a fixture, scans an empty
 // directory instead of the saved dev roots.
 let selftestRoots: string[] | undefined;
-if (selftest && !app.isPackaged) {
+if (selftest) {
   const home = join(tmpdir(), 'cdu-selftest-home');
   mkdirSync(home, { recursive: true, mode: 0o700 });
   process.env['HOME'] = home;

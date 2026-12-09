@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -141,6 +141,25 @@ describe('dev overrides', () => {
 
   it('are both ignored when app.isPackaged is true', () => {
     expect(readDevOverrides(env, { isPackaged: true })).toEqual({});
+  });
+
+  it('read CDU_SELFTEST=1 only when the app is not packaged', () => {
+    expect(readDevOverrides({ CDU_SELFTEST: '1' }, { isPackaged: false })).toEqual({
+      selftest: true,
+    });
+    expect(readDevOverrides({ CDU_SELFTEST: '1' }, { isPackaged: true })).toEqual({});
+    expect(readDevOverrides({ CDU_SELFTEST: 'true' }, { isPackaged: false })).toEqual({});
+  });
+
+  it('the entry reaches the self-test only through the dev overrides and !app.isPackaged', () => {
+    const entry = readFileSync(path.join(import.meta.dirname, '../index.ts'), 'utf8');
+    // No direct env read that a packaged (production-mode) bundle would still honour.
+    expect(entry).not.toMatch(/env(?:\[['"]|\.)CDU_SELFTEST/);
+    expect(entry).toMatch(/const selftest = devOverrides\.selftest === true && !app\.isPackaged;/);
+    // The overrides themselves are read only in dev and smoke builds, never when packaged.
+    expect(entry).toMatch(
+      /if \(import\.meta\.env\.DEV \|\| import\.meta\.env\.MODE === 'smoke'\) \{\n\s+devOverrides = readDevOverrides\(process\.env, \{ isPackaged: app\.isPackaged \}\);/,
+    );
   });
 
   it('ignores relative paths', () => {
