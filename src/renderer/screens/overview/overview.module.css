@@ -1,7 +1,7 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
 }
 
 .headline {
@@ -63,29 +63,35 @@
 .visual {
   display: flex;
   flex-wrap: wrap;
-  gap: 32px;
+  gap: 16px 24px;
   align-items: center;
 }
 
+/*
+ * The chart scales with the window height so headline, chart, legend and the four
+ * safety tiles all fit in the first view; it never grows past 480px and never
+ * shrinks below 200px. The legend sits beside it when the width allows (the chart
+ * can shrink to 200px and the legend to 260px), and drops below it when narrow.
+ */
 .chart {
-  flex: 1 1 380px;
-  max-width: 480px;
+  flex: 1 1 200px;
+  max-width: min(480px, max(200px, calc(100vh - 420px)));
   min-width: 0;
 }
 
 /* Legend */
 .legend {
   display: flex;
-  flex: 1 1 300px;
+  flex: 1 1 260px;
   flex-direction: column;
-  gap: 18px;
+  gap: 10px;
   min-width: 0;
 }
 
 .group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .groupHead {
@@ -99,7 +105,7 @@
 .rows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
   margin: 0;
   padding: 0 0 0 20px;
   list-style: none;
@@ -180,11 +186,11 @@
 .legendFoot {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 14px;
+  gap: 4px;
+  padding-top: 8px;
   color: var(--color-muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.4;
   border-top: 1px solid var(--color-border);
 }
 
@@ -200,31 +206,32 @@
 /* Safety tiles */
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 12px;
 }
 
 .tile {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 16px;
+  gap: 2px;
+  padding: 10px 12px;
   border: 1px solid;
   border-radius: var(--radius-lg);
 }
 
 .tileLabel {
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .tileValue {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .tileNote {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .tileSafe {
