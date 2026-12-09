@@ -240,6 +240,83 @@ describe('ToolLocator', () => {
     });
   });
 
+  it('picks the newer claude even when an older compatible one comes first in order', async () => {
+    const { locator } = setup({
+      files: {
+        '/opt/homebrew/bin/claude': {},
+        [`${HOME}/.local/bin/claude`]: {},
+      },
+      versions: {
+        '/opt/homebrew/bin/claude': '2.1.337 (Claude Code)',
+        [`${HOME}/.local/bin/claude`]: '2.1.400 (Claude Code)',
+      },
+    });
+    await expect(locator.locate('claude')).resolves.toEqual({
+      found: true,
+      path: `${HOME}/.local/bin/claude`,
+      version: '2.1.400',
+      compatible: true,
+    });
+  });
+
+  it('picks a compatible claude over an incompatible one that comes first in order', async () => {
+    const { locator } = setup({
+      files: {
+        '/opt/homebrew/bin/claude': {},
+        [`${HOME}/.local/bin/claude`]: {},
+      },
+      versions: {
+        '/opt/homebrew/bin/claude': '2.1.311 (Claude Code)',
+        [`${HOME}/.local/bin/claude`]: '2.1.340 (Claude Code)',
+      },
+    });
+    await expect(locator.locate('claude')).resolves.toEqual({
+      found: true,
+      path: `${HOME}/.local/bin/claude`,
+      version: '2.1.340',
+      compatible: true,
+    });
+  });
+
+  it('returns the highest claude with compatible:false when every candidate is too old', async () => {
+    const { locator } = setup({
+      files: {
+        '/opt/homebrew/bin/claude': {},
+        [`${HOME}/.local/bin/claude`]: {},
+      },
+      versions: {
+        '/opt/homebrew/bin/claude': '2.1.311 (Claude Code)',
+        [`${HOME}/.local/bin/claude`]: '2.1.330 (Claude Code)',
+      },
+    });
+    await expect(locator.locate('claude')).resolves.toEqual({
+      found: true,
+      path: `${HOME}/.local/bin/claude`,
+      version: '2.1.330',
+      compatible: false,
+    });
+  });
+
+  it('never chooses a newer claude that fails a trust check', async () => {
+    const { locator, exec } = setup({
+      files: {
+        '/opt/homebrew/bin/claude': {},
+        [`${HOME}/.local/bin/claude`]: { mode: 0o100757 },
+      },
+      versions: {
+        '/opt/homebrew/bin/claude': '2.1.337 (Claude Code)',
+        [`${HOME}/.local/bin/claude`]: '2.1.400 (Claude Code)',
+      },
+    });
+    await expect(locator.locate('claude')).resolves.toEqual({
+      found: true,
+      path: '/opt/homebrew/bin/claude',
+      version: '2.1.337',
+      compatible: true,
+    });
+    expect(exec.mock.calls.some(([bin]) => bin === `${HOME}/.local/bin/claude`)).toBe(false);
+  });
+
   it('exposes a fixed agent PATH: located tool dirs first, then the minimal system PATH', async () => {
     const { locator } = setup({
       files: {

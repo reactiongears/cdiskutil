@@ -5,7 +5,9 @@
 // dialog), Docker.app resources, ~/.local/bin, then a login-shell PATH probe (cwd = home,
 // absolute entries only, timeout). A candidate is accepted only when its realpath is a
 // regular, executable file owned by the user or root, not group- or world-writable, and
-// not under a scanned root, a node_modules folder or a temp dir. Env values are never logged.
+// not under a scanned root, a node_modules folder or a temp dir. claude takes the highest
+// compatible version among all accepted candidates; git and docker take the first accepted
+// one. Env values are never logged.
 import { realpath as fsRealpath, stat as fsStat } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
@@ -90,6 +92,25 @@ export function parseVersion(output: string): string | null {
   return m?.[1] ?? null;
 }
 
+/**
+ * Picks the highest compatible entry; when none is compatible, the highest version overall.
+ * Entries with an unreadable version only win when no entry has a version. Ties keep order.
+ */
+function pickHighest(list: readonly ToolStatus[]): ToolStatus | null {
+  const compatible = list.filter((s) => s.compatible);
+  let best: ToolStatus | null = null;
+  for (const s of compatible.length > 0 ? compatible : list) {
+    if (
+      best === null ||
+      (s.version !== null &&
+        (best.version === null || compareVersions(s.version, best.version) > 0))
+    ) {
+      best = s;
+    }
+  }
+  return best;
+}
+
 function isUnder(p: string, root: string): boolean {
   const r = root.endsWith('/') ? root.slice(0, -1) : root;
   return r.length > 0 && (p === r || p.startsWith(`${r}/`));
@@ -120,6 +141,14 @@ export class ToolLocator {
   }
 
   async locate(tool: ToolName): Promise<ToolStatus> {
+    const status =
+      tool === 'claude' ? await this.locateHighest(tool) : await this.locateFirst(tool);
+    this.resolved.set(tool, status);
+    return status;
+  }
+
+  /** git and docker: the first acceptable candidate in order wins. */
+  private async locateFirst(tool: ToolName): Promise<ToolStatus> {
     let accepted: string | null = null;
     for (const candidate of this.candidates(tool)) {
       accepted = await this.accept(tool, candidate);
@@ -131,9 +160,26 @@ export class ToolLocator {
         if (accepted) break;
       }
     }
-    const status = accepted ? await this.describe(tool, accepted) : notFound();
-    this.resolved.set(tool, status);
-    return status;
+    return accepted ? this.describe(tool, accepted) : notFound();
+  }
+
+  /**
+   * claude: every candidate that passes the trust checks is described, and the highest
+   * compatible version wins (ties keep check order). When none is compatible, the highest
+   * version comes back with compatible:false so Settings can show the incompatibility note.
+   */
+  private async locateHighest(tool: ToolName): Promise<ToolStatus> {
+    const seen = new Set<string>();
+    const described: ToolStatus[] = [];
+    const consider = async (candidate: string): Promise<void> => {
+      const real = await this.accept(tool, candidate);
+      if (!real || seen.has(real)) return;
+      seen.add(real);
+      described.push(await this.describe(tool, real));
+    };
+    for (const candidate of this.candidates(tool)) await consider(candidate);
+    for (const dir of await this.loginShellPath()) await consider(path.join(dir, tool));
+    return pickHighest(described) ?? notFound();
   }
 
   async locateAll(): Promise<Record<ToolName, ToolStatus>> {
