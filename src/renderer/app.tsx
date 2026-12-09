@@ -1,18 +1,21 @@
 import type { ReactNode } from 'react';
 import { AppHeader } from './components/app-header';
 import { ChatDock } from './components/chat/chat-dock';
+import { cx } from './components/cx';
 import { ConfirmSheetHost } from './components/confirm-sheet/confirm-sheet-host';
 import { IpcErrorStates } from './components/ipc-error-states';
 import { NoticeBanner } from './components/notice-banner';
 import { ScanProgressOverlay } from './components/scan-progress-overlay';
 import { Sidebar } from './components/sidebar';
 import { DockerScreen } from './screens/docker/docker-screen';
+import { FirstRunWizard } from './screens/first-run/first-run-wizard';
+import firstRun from './screens/first-run/first-run.module.css';
 import { OverviewScreen } from './screens/overview/overview-screen';
 import { QueueScreen } from './screens/queue/queue-screen';
 import { SettingsScreen } from './screens/settings/settings-screen';
 import { WorktreesScreen } from './screens/worktrees/worktrees-screen';
 import { useScanSubscription } from './state/use-scan-subscription';
-import { useSettingsLoader } from './state/settings-store';
+import { useSettingsLoader, useSettingsStore } from './state/settings-store';
 import { useUiStore, type Route } from './state/ui-store';
 import layout from './styles/layout.module.css';
 
@@ -39,11 +42,20 @@ function Screen({ route }: { route: Route }): ReactNode {
  */
 export function App(): ReactNode {
   useSettingsLoader();
-  useScanSubscription({ autoScan: true });
+  const settingsLoaded = useSettingsStore((state) => state.loaded);
+  const settingsFailed = useSettingsStore((state) => state.lastError !== null);
+  const firstRunCompleted = useSettingsStore((state) => state.firstRunCompleted);
+  // No launch scan until settings are known and the first-run wizard is done.
+  useScanSubscription({ autoScan: settingsLoaded && firstRunCompleted });
   const route = useUiStore((state) => state.route);
 
+  if (settingsLoaded && !firstRunCompleted) return <FirstRunWizard />;
+  // Until settings:get answers, the shell stays mounted but invisible (no wizard/app flash). If it
+  // failed, show the shell so its error state is visible.
+  const pending = !settingsLoaded && !settingsFailed;
+
   return (
-    <div className={layout.app}>
+    <div className={cx(layout.app, pending && firstRun.pending)}>
       <AppHeader />
       <div className={layout.body}>
         <Sidebar />
