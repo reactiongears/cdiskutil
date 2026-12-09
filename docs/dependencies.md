@@ -80,6 +80,20 @@ Findings recorded by the probe:
 | `eslint`, `@eslint/js`, `typescript-eslint`, `globals`            | pinned  | Linting; the local `eslint-rules/import-boundaries.js` rule enforces the import matrix.  |
 | `eslint-plugin-react-hooks`                                       | 7.1.1   | Rules of hooks in the renderer.                                                          |
 | `prettier`                                                        | 3.10.2  | Formatting (2 spaces, semicolons).                                                       |
+| `electron-builder`                                                | 26.18.0 | Packs the unsigned macOS dmg with an asar (`npm run dist`, `electron-builder.yml`).       |
+| `@electron/fuses`                                                 | 2.1.3   | Flips the Electron fuses (RunAsNode off and five more) in the afterPack hook.            |
+
+## Packaging (CDU037)
+
+`npm run dist` runs `electron-vite build`, then `electron-builder --mac dmg` (config: `electron-builder.yml`). Output: `release/cdiskutil-<version>-<arch>.dmg` (gitignored). The build is for the machine's own architecture.
+
+- **asar:** the app ships as `app.asar`. `files` packs `out/**` (main, preload, renderer with the bundled font files, and the utility entries under `out/main/chunks`) plus the production `node_modules`.
+- **Fuses:** `scripts/after-pack-fuses.cjs` (`@electron/fuses`) turns RunAsNode, EnableNodeCliInspectArguments, EnableNodeOptionsEnvironmentVariable and GrantFileProtocolExtraPrivileges off, and OnlyLoadAppFromAsar and EnableEmbeddedAsarIntegrityValidation on. `tests/packaging/fuses-config.test.ts` asserts the six values. Check a build with `npx @electron/fuses read --app release/mac-arm64/cdiskutil.app`.
+- **SQLite:** nothing to package (`node:sqlite`, see the CDU023 decision), so `npmRebuild: false`.
+- **Agent SDK binary:** `@anthropic-ai/claude-agent-sdk-darwin-*` (about 390 MB) is excluded from the app. The agent host always passes `pathToClaudeCodeExecutable`, the `claude` that ToolLocator finds on the user's machine.
+- **No signing or notarization (spec section 7):** `mac.identity: null`. The fuse hook leaves an ad-hoc signature (needed on Apple Silicon after the binary changes). The first launch needs right-click, then Open, because Gatekeeper does not know the developer.
+- **Synced folders:** the hook strips extended attributes (`xattr -cr`) before flipping the fuses. A checkout under iCloud Drive or `~/Documents` gains Finder/file-provider attributes that make `codesign` fail with "detritus not allowed". The attributes can reappear on the built `.app` in such a folder, so verify a copy made with `ditto --noextattr`.
+- **Packaged runs ignore the dev overrides:** `CDU_USER_DATA_DIR` and `CDU_DEV_ROOTS` are dropped from the production bundle and `readDevOverrides` refuses to read them when `app.isPackaged`.
 
 ## Import allow-matrix
 

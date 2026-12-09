@@ -1,0 +1,38 @@
+# Unsigned macOS dmg (spec section 7: no code signing, no notarization).
+# The first launch needs right-click -> Open (Gatekeeper warns about an unidentified developer).
+appId: com.cdiskutil.app
+productName: cdiskutil
+copyright: cdiskutil
+
+directories:
+  output: release
+
+asar: true
+
+# Nothing native to rebuild: node:sqlite is part of Electron's Node (docs/dependencies.md).
+npmRebuild: false
+
+# Only the electron-vite output ships: main, preload, renderer (with the bundled font files) and
+# the utility entries under out/main/chunks. node_modules is added by electron-builder from the
+# production dependencies. The Agent SDK's bundled claude binary (about 390 MB) is left out on
+# purpose: the agent host always passes pathToClaudeCodeExecutable (ToolLocator finds the user's
+# own claude). node:sqlite is built into Electron's Node, so nothing native is packaged.
+files:
+  - out/**/*
+  - package.json
+  - '!node_modules/@anthropic-ai/claude-agent-sdk-*/**'
+
+# Flips the Electron fuses (scripts/after-pack-fuses.cjs).
+afterPack: scripts/after-pack-fuses.cjs
+
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+  # Unsigned: identity null skips signing (the hook leaves an ad-hoc signature for Apple Silicon).
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+
+dmg:
+  sign: false
