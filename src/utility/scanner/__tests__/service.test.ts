@@ -92,13 +92,21 @@ describe('scanner service', () => {
     service.dispose();
   });
 
-  it('still starts when the sweep fails', async () => {
-    const { service, events } = connect(makeDeps(), async () => {
-      throw new Error('tmp unreadable');
-    });
-    await service.ready;
-    expect(events).toEqual([{ type: 'ready' }]);
-    service.dispose();
+  it('still starts when the sweep fails, logging one generic warning without the error text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const { service, events } = connect(makeDeps(), async () => {
+        throw new Error('tmp unreadable /secret/path');
+      });
+      await service.ready;
+      expect(events).toEqual([{ type: 'ready' }]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain('/secret/path');
+      expect(warn.mock.calls[0]).toHaveLength(1);
+      service.dispose();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('sweeps leftover cdu-mt-* dirs at startup and leaves other dirs alone', async () => {

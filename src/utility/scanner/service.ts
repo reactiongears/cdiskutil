@@ -10,7 +10,7 @@ export type ScannerEndpoint = RpcEndpoint<ScannerRequest, never, never, ScannerM
 export interface ScannerServiceOptions {
   port: RpcPort;
   deps?: PipelineDeps;
-  /** Removes leftover scratch dirs; defaults to sweepScratchDirs. Failures are ignored. */
+  /** Removes leftover scratch dirs; defaults to sweepScratchDirs. Failures are logged and ignored. */
   sweep?: () => Promise<unknown>;
 }
 
@@ -75,7 +75,9 @@ export function startScannerService(options: ScannerServiceOptions): ScannerServ
     try {
       await sweep();
     } catch {
-      // A failed sweep only leaves temp dirs behind; the scanner still works.
+      // A failed sweep only leaves temp dirs behind; the scanner still works. Logged without
+      // the error text, which can carry paths.
+      console.warn('scanner: startup scratch-dir sweep failed; leftover temp dirs may remain');
     }
     endpoint.emit({ type: 'ready' });
   })();

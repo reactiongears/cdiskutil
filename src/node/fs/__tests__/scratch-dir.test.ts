@@ -104,4 +104,14 @@ describe('sweepScratchDirs', () => {
     expect(existsSync(victim)).toBe(true);
     expect(existsSync(link)).toBe(true);
   });
+
+  it('with no minimum age removes a dir whose mtime is newer than `now`', async () => {
+    const fresh = await track(await createScratchDir());
+    const future = new Date(Date.now() + 5_000);
+    await utimes(fresh, future, future);
+
+    const removed = await sweepScratchDirs({ now: Date.now() });
+    expect(removed).toBeGreaterThanOrEqual(1);
+    expect(existsSync(fresh)).toBe(false);
+  });
 });

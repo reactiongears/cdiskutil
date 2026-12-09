@@ -81,7 +81,9 @@ export async function sweepScratchDirs(opts: SweepOptions = {}): Promise<number>
     const candidate = path.join(realTmp, name);
     try {
       const st = await lstat(candidate);
-      if (now - st.mtimeMs < minAgeMs) continue;
+      // `now` is whole milliseconds but mtimeMs has sub-ms precision, so a dir created in the
+      // same millisecond reads as slightly "from the future". With no minimum age, remove it.
+      if (minAgeMs > 0 && now - st.mtimeMs < minAgeMs) continue;
       const real = await checkScratchDir(candidate);
       if (real === null) continue;
       await rm(real, { recursive: true, force: true });
