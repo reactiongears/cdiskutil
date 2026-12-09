@@ -1,0 +1,76 @@
+{
+  "LayersSize": 1000,
+  "Images": [
+    {
+      "Id": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "Created": 1763000000,
+      "RepoTags": [
+        "postgres:16"
+      ],
+      "Size": 679000000,
+      "SharedSize": -1,
+      "Containers": 1,
+      "Labels": {
+        "a": "b"
+      }
+    },
+    {
+      "Id": "sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "Created": 1760000000,
+      "RepoTags": [
+        "<none>:<none>"
+      ],
+      "Size": 172000000,
+      "SharedSize": 0,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+      "Created": 1762000000,
+      "RepoTags": [
+        "alpine:latest"
+      ],
+      "Containers": 0
+    }
+  ],
+  "Containers": [
+    {
+      "Id": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+      "Names": [
+        "/app-db"
+      ],
+      "Image": "postgres:16",
+      "ImageID": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "Created": 1764000000,
+      "State": "running",
+      "Status": "Up 2 weeks",
+      "SizeRw": 63,
+      "Mounts": [
+        {
+          "Source": "/secret/host/path",
+          "Destination": "/var/lib/postgresql/data"
+        }
+      ]
+    }
+  ],
+  "Volumes": [
+    {
+      "Name": "pgdata",
+      "Driver": "local",
+      "Mountpoint": "/x",
+      "UsageData": {
+        "Size": 312000000,
+        "RefCount": 1
+      }
+    },
+    {
+      "Name": "orphan_vol",
+      "Driver": "local",
+      "UsageData": {
+        "Size": -1,
+        "RefCount": -1
+      }
+    }
+  ],
+  "BuildCache": []
+}
