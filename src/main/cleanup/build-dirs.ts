@@ -8,13 +8,16 @@
 //   3. Targets: the intersection of the confirmed deletePaths with fresh candidates
 //      (listBuildDirCandidates for real dirs; an allowlisted location for symlinks).
 //   4. Initial check of every target: fs checks, git checks, fs checks again.
-//   5. For each target, immediately before removal: permit still live, root re-checked and
-//      unchanged, location still allowlisted, the full target check again, and the target's
-//      identity (kind, dev, ino) equal to the one seen in step 4. Then fs.rm (a directory) or
-//      fs.unlink (a symlink: the link only, never its target).
+//   5. For each target: permit still live; for a directory, a bounded lstat walk of the whole
+//      tree that refuses it if any directory below it is on another device (a nested mount:
+//      fs.rm would descend into it and delete data that is not part of the worktree).
+//   6. Immediately before removal: root re-checked and unchanged, location still allowlisted,
+//      the full target check again, and the target's identity (kind, dev, ino) equal to the one
+//      seen in step 4. Then fs.rm (a directory) or fs.unlink (a symlink: the link only, never
+//      its target).
 // Every failure is fail-closed: an error during a check skips the target.
-import type { Stats } from 'node:fs';
-import { lstat, realpath, rm, statfs, unlink } from 'node:fs/promises';
+import type { Dir, Stats } from 'node:fs';
+import { lstat, opendir, realpath, rm, statfs, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { BUILD_DIR_NAMES } from '@shared/contracts/policy';
@@ -24,6 +27,7 @@ import {
   listWorkspacePackageRoots,
   type GitReadFn,
 } from '@node/fs/build-dir-candidates';
+import { fsLimiter } from '@node/fs/fs-limiter';
 import { assertPermit, type ExecutionPermit } from './execution-permit';
 
 export type RootRefusalReason =
@@ -46,6 +50,10 @@ export type BuildDirSkipReason =
   | 'git_failed'
   | 'outside_root'
   | 'other_device'
+  /** A directory below the target is on another device (a mount inside the build dir). */
+  | 'nested_mount'
+  /** The nested-mount walk hit its entry cap or time budget; refused rather than unverified. */
+  | 'walk_limit'
   | 'nested_worktree'
   | 'not_directory'
   | 'changed'
@@ -95,6 +103,10 @@ export interface ClearBuildDirsOptions {
    * filesystem, which any other process could do too.
    */
   beforeRecheck?: (absPath: string) => void | Promise<void>;
+  /** Entry cap for each nested-mount walk (default MAX_WALK_ENTRIES). Exceeding it refuses. */
+  walkEntryCap?: number;
+  /** Time budget in ms for each nested-mount walk (default WALK_TIME_BUDGET_MS). */
+  walkTimeBudgetMs?: number;
 }
 
 type TargetKind = 'dir' | 'symlink';
@@ -124,6 +136,12 @@ const BUILD_DIR_NAME_SET: ReadonlySet<string> = new Set(BUILD_DIR_NAMES);
 const MAX_CONFIRMED_PATHS = 200;
 /** Same refusals as the candidate lister, so a confirmed path can never carry pathspec magic. */
 const UNSAFE_SEGMENT_RE = /[*?[\]{}()!\\:\0\n\r]/;
+/** Directory entries one nested-mount walk may visit before it refuses the dir. */
+const MAX_WALK_ENTRIES = 2_000_000;
+/** Wall-clock budget for one nested-mount walk before it refuses the dir. */
+const WALK_TIME_BUDGET_MS = 120_000;
+/** Directories scanned per round of the walk (each scan holds one fsLimiter slot). */
+const WALK_BATCH = 64;
 
 function errCode(err: unknown): string | undefined {
   if (typeof err !== 'object' || err === null || !('code' in err)) return undefined;
@@ -399,6 +417,124 @@ async function checkTarget(
 }
 
 // ---------------------------------------------------------------------------------------
+// Nested-mount walk
+
+type WalkCheck =
+  { ok: true } | { ok: false; gone: true } | { ok: false; gone: false; reason: BuildDirSkipReason };
+
+interface WalkState {
+  dev: number;
+  entriesLeft: number;
+  deadline: number;
+  /** Set once the walk must stop; the first reason wins. */
+  stop: BuildDirSkipReason | null;
+}
+
+function knownNonDirectory(entry: {
+  isFile(): boolean;
+  isSymbolicLink(): boolean;
+  isFIFO(): boolean;
+  isSocket(): boolean;
+  isCharacterDevice(): boolean;
+  isBlockDevice(): boolean;
+}): boolean {
+  return (
+    entry.isFile() ||
+    entry.isSymbolicLink() ||
+    entry.isFIFO() ||
+    entry.isSocket() ||
+    entry.isCharacterDevice() ||
+    entry.isBlockDevice()
+  );
+}
+
+/**
+ * Scans one directory (streamed, so a single huge directory is bounded by the entry cap too)
+ * and returns its subdirectories. fs.rm unlinks symlinks and other non-directories without
+ * descending, so only real directories (by lstat, never following a link) are checked for
+ * their device. Never throws: an error stops the whole walk as `check_failed`.
+ */
+async function scanDir(dir: string, state: WalkState): Promise<string[]> {
+  const subdirs: string[] = [];
+  try {
+    let handle: Dir;
+    try {
+      handle = await opendir(dir);
+    } catch (err) {
+      if (isNotFound(err)) return subdirs; // Removed concurrently: nothing left to descend into.
+      throw err;
+    }
+    // for-await closes the handle on every exit path, including break and throw.
+    for await (const entry of handle) {
+      if (state.stop !== null) break;
+      state.entriesLeft -= 1;
+      if (state.entriesLeft < 0 || Date.now() >= state.deadline) {
+        state.stop = 'walk_limit';
+        break;
+      }
+      if (knownNonDirectory(entry)) continue;
+      const child = path.join(dir, entry.name);
+      const st = await lstatOrNull(child);
+      if (st === null || !st.isDirectory()) continue;
+      if (st.dev !== state.dev) {
+        state.stop = 'nested_mount';
+        break;
+      }
+      subdirs.push(child);
+    }
+  } catch {
+    if (state.stop === null) state.stop = 'check_failed';
+  }
+  return subdirs;
+}
+
+/**
+ * Walks the whole tree under a directory target before fs.rm sees it and refuses the target
+ * if any directory below it lives on a different device than the target itself. Bounded by
+ * an entry cap and a time budget; hitting either refuses (the safe outcome) instead of
+ * letting a huge tree stall the run.
+ */
+async function checkNoNestedMount(
+  abs: string,
+  ident: Identity,
+  opts: ClearBuildDirsOptions,
+): Promise<WalkCheck> {
+  let rootSt: Stats | null;
+  try {
+    rootSt = await lstatOrNull(abs);
+  } catch {
+    return { ok: false, gone: false, reason: 'check_failed' };
+  }
+  if (rootSt === null) return { ok: false, gone: true };
+  if (!rootSt.isDirectory() || rootSt.dev !== ident.dev || rootSt.ino !== ident.ino) {
+    return { ok: false, gone: false, reason: 'changed' };
+  }
+
+  const state: WalkState = {
+    dev: ident.dev,
+    entriesLeft: opts.walkEntryCap ?? MAX_WALK_ENTRIES,
+    deadline: Date.now() + (opts.walkTimeBudgetMs ?? WALK_TIME_BUDGET_MS),
+    stop: null,
+  };
+  const pending: string[] = [abs];
+  while (pending.length > 0 && state.stop === null) {
+    if (Date.now() >= state.deadline) {
+      state.stop = 'walk_limit';
+      break;
+    }
+    const batch = pending.splice(Math.max(0, pending.length - WALK_BATCH));
+    // One limiter slot per directory scan; the scan's own fs calls run sequentially inside it,
+    // so the walk never holds more slots than dirs in flight and cannot deadlock the limiter.
+    const found = await Promise.all(batch.map((dir) => fsLimiter.run(() => scanDir(dir, state))));
+    for (const subdirs of found) {
+      for (const d of subdirs) pending.push(d);
+    }
+  }
+  if (state.stop !== null) return { ok: false, gone: false, reason: state.stop };
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------------------
 // Entry point
 
 interface Target {
@@ -502,6 +638,21 @@ export async function clearBuildDirs(
     const abs = path.join(ctx.realRoot, target.rel);
     if (opts.beforeRecheck) await opts.beforeRecheck(abs);
 
+    // Refuse a directory with a mount anywhere inside it. Runs before the full re-check so
+    // that re-check (and its identity comparison) stays the last step before the removal.
+    if (target.ident.kind === 'dir') {
+      const walk = await checkNoNestedMount(abs, target.ident, opts);
+      if (!walk.ok) {
+        if (walk.gone) {
+          results.push({ ...base, status: 'already_gone' });
+        } else {
+          const status = walk.reason === 'changed' ? 'skipped_changed' : 'skipped_blocked';
+          results.push({ ...base, status, reason: walk.reason });
+        }
+        continue;
+      }
+    }
+
     // Re-check everything, immediately before the removal.
     const again = await checkRootSafe(worktree, homeDir, runRead);
     if (
@@ -545,7 +696,8 @@ export async function clearBuildDirs(
         // The link only; its target is never followed.
         await unlink(abs);
       } else {
-        // fs.rm lstat()s each entry and unlinks symlinks rather than following them.
+        // fs.rm lstat()s each entry and unlinks symlinks rather than following them; the walk
+        // above verified that no directory below this one is on another device.
         await rm(abs, { recursive: true, force: false, maxRetries: 0 });
       }
       const freed = freedBetween(before, await freeBytes(ctx.realRoot));

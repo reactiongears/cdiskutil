@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, type Dir, type Dirent, type PathLike, type Stats } from 'node:fs';
 import {
   lstat,
   mkdir,
+  opendir,
   readFile,
   realpath,
   rename,
@@ -31,6 +32,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return {
     ...actual,
     lstat: vi.fn(actual.lstat),
+    opendir: vi.fn(actual.opendir),
     realpath: vi.fn(actual.realpath),
     rm: vi.fn(actual.rm),
     unlink: vi.fn(actual.unlink),
@@ -38,7 +40,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-const fsSpies = [lstat, realpath, rm, unlink, statfs].map((fn) => vi.mocked(fn));
+const fsSpies = [lstat, opendir, realpath, rm, unlink, statfs].map((fn) => vi.mocked(fn));
+const actualFs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
 
 let runCounter = 0;
 function freshPermit(): ExecutionPermit {
@@ -115,6 +118,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.mocked(lstat).mockImplementation(actualFs.lstat);
+  vi.mocked(opendir).mockImplementation(actualFs.opendir);
   await fx.cleanup();
 });
 
@@ -418,5 +423,144 @@ describe('re-check immediately before removal', () => {
       },
     });
     expect(byRel(res.results, 'dist')?.status).toBe('already_gone');
+  });
+});
+
+describe('nested mounts', () => {
+  /** Makes lstat report another device for exactly one path, as a mount point would. */
+  function mountAt(mountPoint: string): void {
+    vi.mocked(lstat).mockImplementation((async (p: PathLike) => {
+      const st = await actualFs.lstat(p);
+      if (String(p) !== mountPoint) return st;
+      return Object.create(st, { dev: { value: st.dev + 1 } }) as Stats;
+    }) as typeof lstat);
+  }
+
+  function dirDirent(name: string): Dirent {
+    const no = () => false;
+    return {
+      name,
+      isDirectory: () => true,
+      isFile: no,
+      isSymbolicLink: no,
+      isFIFO: no,
+      isSocket: no,
+      isCharacterDevice: no,
+      isBlockDevice: no,
+    } as unknown as Dirent;
+  }
+
+  it('refuses a build dir with a mount nested inside it and deletes nothing in it', async () => {
+    const realWt = await realpath(wt);
+    const mountPoint = path.join(realWt, 'node_modules/@scope/pkg/mnt');
+    await put(path.join(mountPoint, 'foreign.txt'), 'not ours');
+    mountAt(mountPoint);
+
+    const res = await clearBuildDirs(
+      freshPermit(),
+      wt,
+      [path.join(wt, 'node_modules'), path.join(wt, 'dist')],
+      { runRead },
+    );
+    expect(byRel(res.results, 'node_modules')).toMatchObject({
+      status: 'skipped_blocked',
+      reason: 'nested_mount',
+      kind: 'dir',
+    });
+    expect(await readFile(path.join(mountPoint, 'foreign.txt'), 'utf8')).toBe('not ours');
+    expect(existsSync(path.join(wt, 'node_modules/pkg/index.js'))).toBe(true);
+    // A same-device dir in the same run is still cleared.
+    expect(byRel(res.results, 'dist')?.status).toBe('removed');
+    expect(existsSync(path.join(wt, 'dist'))).toBe(false);
+    expect(vi.mocked(rm).mock.calls.map((c) => c[0])).toEqual([path.join(realWt, 'dist')]);
+  });
+
+  it('walks every same-device dir and still removes the tree', async () => {
+    await put(path.join(wt, 'node_modules/a/b/c/d/deep.js'), 'deep');
+    const outside = path.join(fx.root, 'linked-elsewhere');
+    await put(path.join(outside, 'keep.txt'), 'keep');
+    // A symlinked dir is never followed by the walk (nor by fs.rm), so it does not block.
+    await symlink(outside, path.join(wt, 'node_modules/linked'));
+    // Even if its target sits on another device.
+    mountAt(outside);
+
+    const res = await clearBuildDirs(freshPermit(), wt, [path.join(wt, 'node_modules')], {
+      runRead,
+    });
+    expect(byRel(res.results, 'node_modules')?.status).toBe('removed');
+    expect(existsSync(path.join(wt, 'node_modules'))).toBe(false);
+    expect(await readFile(path.join(outside, 'keep.txt'), 'utf8')).toBe('keep');
+    expect(vi.mocked(opendir)).toHaveBeenCalled();
+  });
+
+  it('refuses when the walk exceeds its entry cap', async () => {
+    const res = await clearBuildDirs(freshPermit(), wt, [path.join(wt, 'node_modules')], {
+      runRead,
+      walkEntryCap: 1,
+    });
+    expect(byRel(res.results, 'node_modules')).toMatchObject({
+      status: 'skipped_blocked',
+      reason: 'walk_limit',
+    });
+    expect(existsSync(path.join(wt, 'node_modules/pkg/index.js'))).toBe(true);
+    expect(vi.mocked(rm)).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unbounded tree at the cap instead of hanging', async () => {
+    const realWt = await realpath(wt);
+    const dist = path.join(realWt, 'dist');
+    const distSt = await actualFs.lstat(dist);
+    // Every dir below dist/d contains one more dir `d`, forever.
+    vi.mocked(opendir).mockImplementation((async (p: PathLike) => {
+      if (!String(p).startsWith(dist)) return actualFs.opendir(p);
+      async function* oneSubdir(): AsyncGenerator<Dirent> {
+        yield dirDirent('d');
+      }
+      return oneSubdir() as unknown as Dir;
+    }) as typeof opendir);
+    vi.mocked(lstat).mockImplementation((async (p: PathLike) =>
+      String(p).startsWith(path.join(dist, 'd')) ? distSt : actualFs.lstat(p)) as typeof lstat);
+
+    const res = await clearBuildDirs(freshPermit(), wt, [path.join(wt, 'dist')], {
+      runRead,
+      walkEntryCap: 500,
+    });
+    expect(byRel(res.results, 'dist')).toMatchObject({
+      status: 'skipped_blocked',
+      reason: 'walk_limit',
+    });
+    expect(existsSync(path.join(wt, 'dist/out.js'))).toBe(true);
+    expect(vi.mocked(rm)).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the walk runs out of time', async () => {
+    const res = await clearBuildDirs(freshPermit(), wt, [path.join(wt, 'node_modules')], {
+      runRead,
+      walkTimeBudgetMs: 0,
+    });
+    expect(byRel(res.results, 'node_modules')).toMatchObject({
+      status: 'skipped_blocked',
+      reason: 'walk_limit',
+    });
+    expect(vi.mocked(rm)).not.toHaveBeenCalled();
+  });
+
+  it('refuses (fail-closed) when a directory cannot be read during the walk', async () => {
+    const realWt = await realpath(wt);
+    const locked = path.join(realWt, 'node_modules/pkg');
+    vi.mocked(opendir).mockImplementation((async (p: PathLike) => {
+      if (String(p) === locked) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      return actualFs.opendir(p);
+    }) as typeof opendir);
+
+    const res = await clearBuildDirs(freshPermit(), wt, [path.join(wt, 'node_modules')], {
+      runRead,
+    });
+    expect(byRel(res.results, 'node_modules')).toMatchObject({
+      status: 'skipped_blocked',
+      reason: 'check_failed',
+    });
+    expect(existsSync(path.join(wt, 'node_modules/pkg/index.js'))).toBe(true);
+    expect(vi.mocked(rm)).not.toHaveBeenCalled();
   });
 });
