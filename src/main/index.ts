@@ -1,40 +1,59 @@
+/// <reference types="electron-vite/node" />
 import { join } from 'node:path';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { registerAppProtocol, registerAppSchemePrivileges } from './app-protocol';
+import { createIpcGateway } from './ipc/gateway';
+import { runSelftest } from './selftest';
+import { createMainWindow, hardenSession, hardenWebContents, resolveRendererUrl } from './window';
 
-// CDU001 stub. The real composition root arrives with CDU032a and the window hardening with CDU018.
-function createWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    show: false,
-    webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.cjs'),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
+// Composition root (window hardening, app:// and the IPC gateway: CDU018). Handlers are registered
+// on `gateway` by CDU032a.
+
+const PRELOAD_PATH = join(import.meta.dirname, '../preload/index.cjs');
+const RENDERER_BUNDLE_DIR = join(import.meta.dirname, '../renderer');
+const selftest = process.env['CDU_SELFTEST'] === '1';
+
+const rendererUrl = resolveRendererUrl({
+  isPackaged: app.isPackaged,
+  isDev: import.meta.env.DEV,
+  devUrl: process.env['ELECTRON_RENDERER_URL'],
+});
+
+let mainWindow: BrowserWindow | null = null;
+
+export const gateway = createIpcGateway({
+  ipcMain,
+  getMainWebContents: () => mainWindow?.webContents ?? null,
+  rendererUrl,
+  validateOutputs: !app.isPackaged,
+});
+
+// Must happen before 'ready'.
+registerAppSchemePrivileges(protocol);
+
+// Every webContents ever created (main window, devtools, anything else) gets the same denials.
+app.on('web-contents-created', (_event, contents) => hardenWebContents(contents));
+
+function openMainWindow(): BrowserWindow {
+  const win = createMainWindow({ preloadPath: PRELOAD_PATH, rendererUrl, show: !selftest });
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
   });
-  win.once('ready-to-show', () => win.show());
-
-  const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (devUrl) {
-    void win.loadURL(devUrl);
-  } else {
-    void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
-  }
   return win;
 }
 
 void app.whenReady().then(() => {
-  if (process.env['CDU_SELFTEST'] === '1') {
-    // The smoke self-test lands with CDU018; until then the exit code is a failure.
-    console.error('smoke:selftest not implemented (CDU018)');
-    app.exit(1);
+  hardenSession(session.defaultSession);
+  registerAppProtocol(protocol, RENDERER_BUNDLE_DIR);
+
+  const win = openMainWindow();
+  if (selftest) {
+    void runSelftest({ app, window: win, net });
     return;
   }
-  createWindow();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) openMainWindow();
   });
 });
 
