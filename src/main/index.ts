@@ -1,9 +1,20 @@
 /// <reference types="electron-vite/node" />
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  MessageChannelMain,
+  net,
+  protocol,
+  session,
+  utilityProcess,
+} from 'electron';
 import { registerAppProtocol, registerAppSchemePrivileges } from './app-protocol';
 import { createIpcGateway } from './ipc/gateway';
 import { runSelftest } from './selftest';
+import { UTILITY_ENTRIES } from './utility/entries';
+import { createElectronUtilityDeps } from './utility/utility-host';
 import { createMainWindow, hardenSession, hardenWebContents, resolveRendererUrl } from './window';
 
 // Composition root (window hardening, app:// and the IPC gateway: CDU018). Handlers are registered
@@ -49,7 +60,15 @@ void app.whenReady().then(() => {
 
   const win = openMainWindow();
   if (selftest) {
-    void runSelftest({ app, window: win, net });
+    void runSelftest({
+      app,
+      window: win,
+      net,
+      scanner: {
+        entryPath: UTILITY_ENTRIES.scanner,
+        deps: createElectronUtilityDeps({ utilityProcess, MessageChannelMain }),
+      },
+    });
     return;
   }
   app.on('activate', () => {

@@ -1,14 +1,25 @@
 import type { App, BrowserWindow, Net } from 'electron';
+import { ScannerEventSchema, ScannerResponseSchema } from '@shared/contracts';
 import { APP_ENTRY_URL, APP_ORIGIN, RENDERER_CSP } from './app-protocol';
+import { createUtilityHost, type UtilityHostDeps } from './utility/utility-host';
 
 // `npm run smoke:selftest` (CDU_SELFTEST=1): loads the real window over app://, fails on any console
 // error, CSP violation, load failure, preload error or renderer crash, checks the bridge and the
-// served CSP, then exits 0 (pass) or 1 (fail).
+// served CSP, forks the scanner utility process and completes a ping round trip over port-rpc,
+// then exits 0 (pass) or 1 (fail).
+
+/** How the self-test reaches the scanner: the built entry path and the Electron-bound deps. */
+export interface SelftestScanner {
+  entryPath: string;
+  deps: UtilityHostDeps;
+}
 
 export interface SelftestDeps {
   app: Pick<App, 'exit'>;
   window: BrowserWindow;
   net: Pick<Net, 'fetch'>;
+  /** When given, the self-test forks the scanner and pings it. */
+  scanner?: SelftestScanner;
   timeoutMs?: number;
   settleMs?: number;
 }
@@ -31,10 +42,39 @@ function log(line: string): void {
   process.stdout.write(`[selftest] ${line}\n`);
 }
 
+async function probeScanner(
+  scanner: SelftestScanner,
+  fail: (reason: string) => void,
+): Promise<void> {
+  const host = createUtilityHost({
+    name: 'scanner',
+    entryPath: scanner.entryPath,
+    deps: scanner.deps,
+    responseSchema: ScannerResponseSchema,
+    eventSchema: ScannerEventSchema,
+  });
+  host.onCrash((info) => fail(`scanner utility process crashed: ${info.reason}`));
+  const nonce = `selftest-${process.pid}`;
+  try {
+    const startedAt = Date.now();
+    const response = await host.request({ type: 'ping', nonce }, { timeoutMs: 10_000 });
+    if (response.type !== 'pong' || response.nonce !== nonce) {
+      fail(`scanner ping answered with ${JSON.stringify(response)}`);
+    } else {
+      log(`scanner utility process ping round trip ok (${Date.now() - startedAt} ms)`);
+    }
+  } catch (err) {
+    fail(`scanner ping failed: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    host.stop();
+  }
+}
+
 export function runSelftest({
   app,
   window,
   net,
+  scanner,
   timeoutMs = 20_000,
   settleMs = 750,
 }: SelftestDeps): Promise<number> {
@@ -86,6 +126,8 @@ export function runSelftest({
     );
     if (escape.status !== 404) fail(`traversal request returned ${escape.status}`);
     else log('encoded traversal refused (404)');
+
+    if (scanner) await probeScanner(scanner, fail);
   };
 
   return Promise.race([checks().then(() => 'done' as const), timeout])
