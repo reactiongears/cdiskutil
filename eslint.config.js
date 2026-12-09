@@ -13,7 +13,15 @@ import boundaries from './eslint-rules/import-boundaries.js';
 //   renderer    imports shared, lib (no node:*, no electron)
 //   preload     imports electron and src/shared/contracts only
 // Exemption: only src/main/utility/entries.ts may import src/utility/** (via ?modulePath).
-// Mutation gate: nothing outside src/main/cleanup/** may import its exec-mutating* / permit modules.
+// Mutation gate (CDU017):
+//   - nothing outside src/main/cleanup/** may import its exec-mutating* / run-mutating* / permit
+//     modules, except src/main/plan/confirmation.ts importing registerGrant;
+//   - execution-permit is imported by name only: createExecutionPermit only in
+//     src/main/cleanup/executor.ts, registerGrant only in src/main/plan/confirmation.ts;
+//   - src/node/exec/exec-core is imported only by run-command.ts, tool-locator.ts and
+//     src/main/cleanup/run-mutating.ts; node:child_process only by exec-core.ts (non-test src);
+//   - src/main/chat/** and src/main/summary/** never import src/main/cleanup/** or
+//     src/main/plan/confirmation.ts.
 export default tseslint.config(
   { ignores: ['node_modules/**', 'out/**', 'dist/**', 'release/**', 'coverage/**', 'docs/**'] },
   js.configs.recommended,

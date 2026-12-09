@@ -4,10 +4,20 @@
 // node (builtin), electron, an internal layer (relative path or @alias), or a third-party package.
 // The matrix below lists what each layer may import. Same-layer imports are always allowed.
 //
-// Two extra rules sit on top of the matrix:
+// Extra rules sit on top of the matrix (CDU001, CDU017):
 //   1. Only src/main/utility/entries.ts may import src/utility/** (via ?modulePath).
 //   2. Nothing outside src/main/cleanup/** may import the mutation gate modules
-//      (exec-mutating*, run-mutating*, *permit*) inside src/main/cleanup/**.
+//      (exec-mutating*, run-mutating*, *permit*) inside src/main/cleanup/**, except that
+//      src/main/plan/confirmation.ts may import registerGrant from execution-permit.
+//   3. execution-permit is imported by name only (no namespace, default, dynamic or
+//      re-export): createExecutionPermit only in src/main/cleanup/executor.ts, registerGrant
+//      only in src/main/plan/confirmation.ts.
+//   4. src/node/exec/exec-core is imported only by run-command.ts, tool-locator.ts and
+//      src/main/cleanup/run-mutating.ts.
+//   5. node:child_process is imported (or loaded via getBuiltinModule / createRequire) only
+//      by src/node/exec/exec-core.ts.
+//   6. src/main/chat/** and src/main/summary/** never import src/main/cleanup/** or
+//      src/main/plan/confirmation.ts.
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 
@@ -31,6 +41,21 @@ const UTILITY_LAYERS = ['scanner', 'agent-host', 'utility'];
 const ENTRIES_FILE = 'src/main/utility/entries.ts';
 const CLEANUP_DIR = 'src/main/cleanup/';
 const GATE_MODULE_RE = /^(exec-mutating|run-mutating)|permit/;
+const PERMIT_MODULE = 'src/main/cleanup/execution-permit';
+const EXECUTOR_FILE = 'src/main/cleanup/executor';
+const CONFIRMATION_FILE = 'src/main/plan/confirmation';
+const PERMIT_NAME_OWNERS = {
+  createExecutionPermit: EXECUTOR_FILE,
+  registerGrant: CONFIRMATION_FILE,
+};
+const EXEC_CORE = 'src/node/exec/exec-core';
+const EXEC_CORE_IMPORTERS = [
+  'src/node/exec/run-command',
+  'src/node/tool-locator',
+  'src/main/cleanup/run-mutating',
+];
+const CHILD_PROCESS = new Set(['node:child_process', 'child_process']);
+const AGENT_DIRS = ['src/main/chat/', 'src/main/summary/'];
 
 /** Maps an @alias prefix to the src folder it stands for. */
 const ALIASES = {
@@ -61,6 +86,10 @@ export function layerOf(relPath) {
     default:
       return null;
   }
+}
+
+function stripExt(relPath) {
+  return relPath.replace(/\.[cm]?[jt]sx?$/, '');
 }
 
 function isTestFile(relPath) {
@@ -107,6 +136,15 @@ const rule = {
       entriesOnly: 'Only src/main/utility/entries.ts may import src/utility/** ("{{specifier}}").',
       cleanupGate:
         'Only files under src/main/cleanup/** may import the mutation gate module "{{specifier}}".',
+      permitByName:
+        'Import execution-permit by name only (no namespace, default, dynamic import or re-export): "{{specifier}}".',
+      permitName: '{{name}} may only be imported by {{owner}}.ts ("{{specifier}}").',
+      execCoreGate:
+        'Only run-command.ts, tool-locator.ts and src/main/cleanup/run-mutating.ts may import exec-core ("{{specifier}}").',
+      childProcess:
+        'Only src/node/exec/exec-core.ts may use node:child_process; use runRead / runMutating ("{{specifier}}").',
+      agentNoCleanup:
+        'src/main/chat/** and src/main/summary/** must not import src/main/cleanup/** or src/main/plan/confirmation.ts ("{{specifier}}").',
     },
   },
   create(context) {
@@ -118,15 +156,52 @@ const rule = {
     const fileDir = path.dirname(filename);
     const allowed = MATRIX[fromLayer];
 
-    function check(node, specifier) {
+    const relNoExt = stripExt(rel);
+
+    /**
+     * info.names: imported binding names (null = unknown: namespace, default, dynamic,
+     * require, export-all). info.reexport: an `export ... from`. info.typeOnly: `import type`.
+     */
+    function check(node, specifier, info = { names: null, reexport: false, typeOnly: false }) {
       if (typeof specifier !== 'string') return;
       const target = classify(specifier, fileDir, cwd);
       const report = (messageId, data = {}) =>
         context.report({ node, messageId, data: { specifier, ...data } });
 
+      if (target.kind === 'node' && CHILD_PROCESS.has(specifier.split('?')[0])) {
+        if (relNoExt !== EXEC_CORE) return report('childProcess');
+      }
+
       if (target.kind === 'internal') {
+        const targetNoExt = stripExt(target.rel);
+        if (
+          AGENT_DIRS.some((d) => rel.startsWith(d)) &&
+          (target.rel.startsWith(CLEANUP_DIR) || targetNoExt === CONFIRMATION_FILE)
+        ) {
+          return report('agentNoCleanup');
+        }
+        if (targetNoExt === EXEC_CORE && relNoExt !== EXEC_CORE) {
+          if (!EXEC_CORE_IMPORTERS.includes(relNoExt)) return report('execCoreGate');
+        }
+        if (targetNoExt === PERMIT_MODULE) {
+          if (!rel.startsWith(CLEANUP_DIR) && relNoExt !== CONFIRMATION_FILE) {
+            return report('cleanupGate');
+          }
+          if (info.reexport || (info.names === null && !info.typeOnly)) {
+            return report('permitByName');
+          }
+          for (const name of info.names ?? []) {
+            const owner = Object.hasOwn(PERMIT_NAME_OWNERS, name) ? PERMIT_NAME_OWNERS[name] : null;
+            if (owner !== null && owner !== relNoExt) {
+              return report('permitName', { name, owner });
+            }
+            if (relNoExt === CONFIRMATION_FILE && name !== 'registerGrant') {
+              return report('permitName', { name, owner: 'src/main/cleanup/**' });
+            }
+          }
+        }
         // Mutation gate: path-keyed, independent of the layer matrix.
-        if (target.rel.startsWith(CLEANUP_DIR) && !rel.startsWith(CLEANUP_DIR)) {
+        else if (target.rel.startsWith(CLEANUP_DIR) && !rel.startsWith(CLEANUP_DIR)) {
           const base = path.posix.basename(target.rel).replace(/\.[cm]?[jt]sx?$/, '');
           if (GATE_MODULE_RE.test(base)) return report('cleanupGate');
         }
@@ -168,22 +243,50 @@ const rule = {
     }
 
     return {
-      ImportDeclaration: (node) => check(node.source, node.source.value),
-      ExportAllDeclaration: (node) => check(node.source, node.source.value),
+      ImportDeclaration: (node) => {
+        const declType = node.importKind === 'type';
+        let names = [];
+        for (const s of node.specifiers) {
+          if (s.type !== 'ImportSpecifier') {
+            names = null;
+            break;
+          }
+          if (declType || s.importKind === 'type') continue;
+          names.push(s.imported.type === 'Identifier' ? s.imported.name : s.imported.value);
+        }
+        check(node.source, node.source.value, { names, reexport: false, typeOnly: declType });
+      },
+      ExportAllDeclaration: (node) =>
+        check(node.source, node.source.value, { names: null, reexport: true, typeOnly: false }),
       ExportNamedDeclaration: (node) => {
-        if (node.source) check(node.source, node.source.value);
+        if (node.source) {
+          const names = node.specifiers.map((s) =>
+            s.local.type === 'Identifier' ? s.local.name : s.local.value,
+          );
+          check(node.source, node.source.value, { names, reexport: true, typeOnly: false });
+        }
       },
       ImportExpression: (node) => {
         if (node.source.type === 'Literal') check(node.source, node.source.value);
       },
+      TSImportEqualsDeclaration: (node) => {
+        const ref = node.moduleReference;
+        if (ref.type === 'TSExternalModuleReference' && ref.expression.type === 'Literal') {
+          check(ref.expression, ref.expression.value);
+        }
+      },
       CallExpression: (node) => {
-        if (
-          node.callee.type === 'Identifier' &&
-          node.callee.name === 'require' &&
-          node.arguments.length === 1 &&
-          node.arguments[0].type === 'Literal'
+        const arg = node.arguments[0];
+        if (node.arguments.length !== 1 || arg.type !== 'Literal') return;
+        if (node.callee.type === 'Identifier' && node.callee.name === 'require') {
+          check(arg, arg.value);
+        } else if (
+          typeof arg.value === 'string' &&
+          CHILD_PROCESS.has(arg.value) &&
+          relNoExt !== EXEC_CORE
         ) {
-          check(node.arguments[0], node.arguments[0].value);
+          // process.getBuiltinModule('node:child_process'), createRequire(...)('child_process').
+          context.report({ node: arg, messageId: 'childProcess', data: { specifier: arg.value } });
         }
       },
     };
