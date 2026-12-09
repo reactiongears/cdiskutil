@@ -16,6 +16,7 @@
     "smoke": "electron-vite preview --mode smoke",
     "smoke:selftest": "electron-vite build --mode smoke && CDU_SELFTEST=1 electron-vite preview --mode smoke --skipBuild",
     "probe:agent": "electron-vite build && node scripts/probe-agent.mjs",
+    "probe:sqlite": "node scripts/probe-sqlite.mjs",
     "test": "vitest run",
     "test:ci": "vitest run --coverage",
     "lint": "eslint .",

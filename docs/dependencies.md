@@ -1,9 +1,30 @@
 # Dependencies
 
 Every version is an exact pin (`.npmrc` sets `save-exact=true`) and `package-lock.json` is committed.
-After CDU001, only CDU023 (conditional `better-sqlite3`) and CDU037 (packaging) edit `package.json`.
+After CDU001, only CDU023 (adds `probe:sqlite`; `better-sqlite3` only if the probe forces the fallback) and CDU037 (packaging) edit `package.json`.
 
 Runtime: Node >= 22.13 for tests and tooling (`engines.node`, `.nvmrc` = 22). Electron 45 bundles Node 24, which satisfies the same floor for `node:sqlite`.
+
+## SQLite driver decision (CDU023)
+
+**Decision: `node:sqlite`.** No SQLite package is added to `package.json`; `package-lock.json` is unchanged.
+
+`npm run probe:sqlite` (`scripts/probe-sqlite.mjs`) made the call and re-runs it on demand. It exits 0 only when every check passes and exits 1 when no driver loads:
+
+1. `process.versions.node >= 22.13` (below that `node:sqlite` needs a flag).
+2. `node:sqlite` imports under the Node that runs Vitest and answers a query.
+3. `npm run build` leaves `out/main` free of a bare `"sqlite"` specifier (the `node:` prefix must not be stripped) and of a bundled `DatabaseSync`. A fixture build of `src/main/cache/cache-store.ts` proves `node:sqlite` stays an external import even before `src/main/index.ts` imports the store.
+4. `node:sqlite` loads inside the pinned Electron's main process.
+
+Recorded result: Node 22.22.2 (tests and tooling), Electron 45.6.2 (Node 24.23.0, SQLite 3.54.1). `node:sqlite` still prints an `ExperimentalWarning` and may change; the store is the only importer, behind the `CacheStore` interface in `src/main/cache`.
+
+**ABI handling: none needed.** `node:sqlite` is compiled into Node and Electron, so there is no native addon, no `@electron/rebuild` step and no Node-versus-Electron ABI mismatch between `npm test` and `npm run dev`/`build`/`dist`.
+
+**Fallback if the probe ever fails** (for example an Electron upgrade that drops or flags the module):
+
+- Add `better-sqlite3` (exact pin) and `@electron/rebuild`, and implement `CacheStore` over it; the interface, schema and migrations do not change.
+- Tests need a Node-ABI build and the app needs an Electron-ABI build of the same addon: `pretest` runs `npm rebuild better-sqlite3` for Node; `dev`, `build` and `dist` run `electron-rebuild -f -w better-sqlite3` first.
+- Keep `better-sqlite3` external in the main bundle (`externalizeDeps`) and unpack it from asar in packaging (CDU037).
 
 ## Runtime dependencies
 
