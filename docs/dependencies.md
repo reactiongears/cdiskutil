@@ -49,6 +49,21 @@ Recorded result: Node 22.22.2 (tests and tooling), Electron 45.6.2 (Node 24.23.0
 - **Minimum `claude` CLI version for this SDK pin: 2.1.337.** The SDK package reports `claudeCodeVersion: 2.1.337`; `ToolLocator` compares the user's installed `claude` against this value and treats anything older as incompatible.
 - **Peer dependencies resolved automatically (not listed in `package.json`):** `@anthropic-ai/sdk` (>= 0.93.0) and `@modelcontextprotocol/sdk` (^1.29.0). npm installs them from the SDK's peer ranges and `package-lock.json` pins the resolved versions. The platform binary package `@anthropic-ai/claude-agent-sdk-darwin-arm64` is an optional dependency of the SDK and also comes from the lockfile.
 
+### Agent probe (CDU029)
+
+`npm run probe:agent` builds the app, then `scripts/probe-agent.mjs` finds the built agent-host bundle in `out/main/chunks` (the chunk that holds the `--cdu-probe-agent` literal) and runs it with plain `node` and no IPC channel. That runs `src/utility/agent-host/probe-agent.ts`: ToolLocator finds `claude`, the SDK reports the auth state (`accountInfo()` on an idle session, no model call), and, when signed in, one single-turn summary-type query runs through `buildHardenedOptions` over a temp worktree holding one README. It passes when the init message's tool list equals the session allowlist and a result message arrives. It prints `signed_out` and exits 0 when Claude is not signed in.
+
+Recorded outcome (2026-12-09): **pass.**
+
+- SDK `@anthropic-ai/claude-agent-sdk` 0.3.337.
+- `claude` located by ToolLocator: `/opt/homebrew/bin/claude` -> `/opt/homebrew/Caskroom/claude-code/2.1.311/claude`, version **2.1.311**. That is below the pinned minimum 2.1.337, so ToolLocator reports it as incompatible. The probe still passed with it. A newer `~/.local/bin/claude` (2.1.330) was on the machine too, but ToolLocator checks `/opt/homebrew/bin` first.
+- init: `tools` = `mcp__cdu_read__git_log`, `mcp__cdu_read__grep`, `mcp__cdu_read__read_file` (no built-ins), `mcp_servers` = `cdu_read` (source `sdk`, connected), `permissionMode` = `default`. Result: `success`, and the output parsed as `{one_line, full}`.
+
+Findings recorded by the probe:
+
+- **The agent env needs `USER`.** When the env holds only `PATH` and `HOME`, the CLI cannot find the macOS keychain login, because it looks the item up by `$USER`. `accountInfo()` then returns `{tokenSource: "none"}`, so a signed-in user reads as signed out. The hardened env is therefore exactly `PATH` (ToolLocator), `HOME` and `USER` (`os.userInfo().username`). It never holds an API key or token.
+- The SDK emits a `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED` process warning. Bare `allowedTools` entries (our three read tools) are approved without asking `canUseTool`. This is intended: `canUseTool` default-denies everything that is not on the allowlist.
+
 ## Development dependencies
 
 | Package                                                           | Version | Why                                                                                      |
