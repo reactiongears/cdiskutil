@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.cache/tsc/node",
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/node.tsbuildinfo",
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": false,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noUncheckedSideEffectImports": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@shared/*": ["./src/shared/*"],
+      "@lib/*": ["./src/lib/*"],
+      "@node/*": ["./src/node/*"]
+    }
+  },
+  "include": [
+    "electron.vite.config.ts",
+    "vite.aliases.ts",
+    "vitest.config.ts",
+    "eslint-rules/**/*.js",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/node/**/*",
+    "src/utility/**/*",
+    "src/lib/**/*",
+    "src/shared/**/*",
+    "tests/**/*"
+  ],
+  "exclude": ["tests/setup/renderer-setup.ts", "tests/renderer/**/*"]
+}

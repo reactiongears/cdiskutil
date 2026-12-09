@@ -1,3 +1,19 @@
 
 # Harness runtime
 docs/superpowers/plans/CDU-harness/.lock
+
+# Build output and tooling
+node_modules/
+out/
+dist/
+release/
+coverage/
+*.tsbuildinfo
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+.DS_Store
