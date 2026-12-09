@@ -823,7 +823,11 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
     },
     'auth:status': () => success({ state: auth === 'signed_out' ? 'signed_out' : 'signed_in' }),
     'tools:status': () => success(toolsStatus()),
-    'plan:create': ({ itemIds, action }) => createPlan(itemIds, action),
+    'plan:create': ({ itemIds, action }) => {
+      // Main refuses to plan while a scan or a cleanup holds the operation lock.
+      if (scan.running || activeRun) return failure('BUSY', 'A scan or cleanup is running.', true);
+      return createPlan(itemIds, action);
+    },
     'plan:get': (planId) => {
       const opened = openPlan(planId);
       if ('error' in opened) return opened.error;
@@ -861,6 +865,8 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
       return success({ confirmationToken });
     },
     'cleanup:execute': ({ planId, confirmationToken }) => {
+      // A scan holds the lock: main answers BUSY before any plan or token check (token unused).
+      if (scan.running) return failure('BUSY', 'A scan is running.', true);
       const opened = openPlan(planId);
       if ('error' in opened) return opened.error;
       const token = tokens.get(confirmationToken);

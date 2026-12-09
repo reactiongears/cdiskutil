@@ -36,7 +36,10 @@
     "src/utility/**/*",
     "src/lib/**/*",
     "src/shared/**/*",
-    "tests/**/*"
+    "tests/**/*",
+    "src/renderer/ipc/fake-client.ts",
+    "src/renderer/ipc/fixtures.ts",
+    "src/renderer/ipc/scenarios.ts"
   ],
   "exclude": ["tests/setup/renderer-setup.ts", "tests/renderer/**/*"]
 }
