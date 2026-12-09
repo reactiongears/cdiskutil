@@ -10,7 +10,7 @@ import { initialChatState, useChatStore } from '../../../state/chat-store';
 import { useScanStore } from '../../../state/scan-store';
 import { useUiStore } from '../../../state/ui-store';
 import { ChatPanel } from '../chat-panel';
-import { SafeMarkdown } from '../safe-markdown';
+import { linkHost, SafeMarkdown } from '../safe-markdown';
 
 const initialUi = useUiStore.getState();
 const initialScan = useScanStore.getState();
@@ -77,12 +77,45 @@ describe('SafeMarkdown', () => {
       <SafeMarkdown text="See [the docs](https://docs.docker.com/engine/) now." />,
     );
     expect(container.querySelector('a')).toBeNull();
-    const link = screen.getByRole('button', { name: 'the docs' });
+    const link = screen.getByRole('button', { name: 'the docs (docs.docker.com)' });
+    expect(link).toHaveTextContent('the docs (docs.docker.com)');
     expect(shellOpenExternal).not.toHaveBeenCalled();
     await user.click(link);
     expect(shellOpenExternal).toHaveBeenCalledExactlyOnceWith({
       url: 'https://docs.docker.com/engine/',
     });
+  });
+});
+
+describe('SafeMarkdown link destinations', () => {
+  it('shows the real host when the link text names a different site', () => {
+    const client = makeClient({});
+    renderWith(
+      client,
+      <SafeMarkdown text="Open [https://github.com/acme/repo](https://evil.example/steal) now." />,
+    );
+    const link = screen.getByRole('button', {
+      name: 'https://github.com/acme/repo (evil.example)',
+    });
+    expect(link).toHaveTextContent('https://github.com/acme/repo (evil.example)');
+    expect(link).toHaveAttribute('title', 'https://evil.example/steal');
+  });
+
+  it('shows an internationalized host in punycode, and names text-less links by host', () => {
+    const client = makeClient({});
+    // U+0456 (Cyrillic i) in place of the Latin i.
+    const lookalike = 'g\u0456thub.com';
+    renderWith(
+      client,
+      <SafeMarkdown
+        text={`[${lookalike}](https://${lookalike}/x) and [](https://docs.docker.com/)`}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /\(xn--[a-z0-9-]+\.com\)$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'docs.docker.com' })).toBeInTheDocument();
+    expect(linkHost(`https://${lookalike}/x`)).toMatch(/^xn--/);
+    expect(linkHost('mailto:someone@example.com')).toBe('mailto');
+    expect(linkHost('not a url')).toBe('invalid link');
   });
 });
 

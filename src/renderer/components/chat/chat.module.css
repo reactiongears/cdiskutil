@@ -130,6 +130,12 @@
   cursor: pointer;
 }
 
+/* The destination host after model-authored link text. */
+.linkHost {
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
 /* Tool-use chips */
 .tools {
   display: flex;

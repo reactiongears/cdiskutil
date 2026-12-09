@@ -32,6 +32,27 @@ function remarkHtmlAsText() {
   };
 }
 
+/** The plain text of a hast node (the link text the model wrote). */
+function textOf(node: MdNode | undefined): string {
+  if (node === undefined) return '';
+  if (node.type === 'text') return node.value ?? '';
+  return (node.children ?? []).map(textOf).join('');
+}
+
+/**
+ * The destination host shown next to a link: the model writes both the text and the href, so
+ * "[github.com](https://evil.example)" must still say where it goes. WHATWG URL parsing turns an
+ * internationalized host into its punycode form, so lookalike characters show as xn--.
+ */
+export function linkHost(href: string): string {
+  try {
+    const url = new URL(href);
+    return url.host !== '' ? url.host : url.protocol.replace(/:$/, '');
+  } catch {
+    return 'invalid link';
+  }
+}
+
 const REMARK_PLUGINS = [remarkHtmlAsText];
 const REHYPE_PLUGINS = [rehypeSanitize];
 
@@ -55,22 +76,28 @@ export function SafeMarkdown({ text }: { text: string }): ReactNode {
     return {
       // Remote images are never fetched.
       img: () => null,
-      // A real <a href> could navigate the app window; a button opens the allowlisted URL on click only.
-      a: ({ href, children }) =>
-        href ? (
+      // A real <a href> could navigate the app window; a button opens the allowlisted URL on click
+      // only. The destination host is always shown after the text and is part of the accessible
+      // name, so link text cannot pose as a different site.
+      a: ({ href, children, node }) => {
+        if (!href) return <>{children}</>;
+        const host = linkHost(href);
+        const text = textOf(node).trim();
+        return (
           <button
             type="button"
             className={styles.link}
             title={href}
+            aria-label={text === '' ? host : `${text} (${host})`}
             onClick={() => {
               openExternal(href);
             }}
           >
             {children}
+            <span className={styles.linkHost}> ({host})</span>
           </button>
-        ) : (
-          <>{children}</>
-        ),
+        );
+      },
     };
   }, [client, pushNotice]);
 
