@@ -20,6 +20,8 @@ import {
   type ReviewControls,
 } from './review-model';
 import { SheetItemRow } from './sheet-item-row';
+import { resultSummary, SheetRunView, type RunRow } from './sheet-run-view';
+import { useCleanupRun } from './use-cleanup-run';
 import { useDialogFocus } from './use-dialog-focus';
 
 export const CHAT_SOURCE_LINE = 'Planned by Claude from your chat. Nothing runs until you confirm.';
@@ -107,15 +109,16 @@ export interface ConfirmSheetProps {
 }
 
 /**
- * The confirmation sheet, review state: a modal that shows main's stored plan exactly as it will
- * run, lets the user include risky items, and confirms. The executing and result states render
- * from `sheet.phase` in a later feature; this one stops once cleanup:execute has started a run.
+ * The confirmation sheet: a modal that shows main's stored plan exactly as it will run, lets the
+ * user include risky items, and confirms. Once cleanup:execute has started a run the same dialog
+ * shows the Executing state and then the Result, driven by `sheet.phase` and `useCleanupRun`.
  */
 export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   const client = useClient();
   const closeSheet = useUiStore((state) => state.closeSheet);
   const openSheet = useUiStore((state) => state.openSheet);
   const setSheetPhase = useUiStore((state) => state.setSheetPhase);
+  const applyCleanupResult = useUiStore((state) => state.applyCleanupResult);
   const queue = useUiStore((state) => state.cleanupQueue);
   const { planId, source } = sheet;
 
@@ -123,6 +126,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const inFlight = useRef(false);
+  const appliedRunId = useRef<string | null>(null);
 
   const [stored, setStored] = useState<Session>(() => freshSession(planId));
   const session = stored.planId === planId ? stored : freshSession(planId);
@@ -159,11 +163,18 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   const plan = session.load.status === 'ready' ? session.load.plan : null;
   const { controls, busy, replanning } = session;
   const locked = busy || replanning || sheet.phase !== 'review';
+  // Mid-run the sheet cannot be dismissed; once the result is showing it can.
+  const canClose = sheet.phase === 'result' || !locked;
+
+  // Mounting past Review means a renderer reload mid-run: follow the run main still has.
+  const [reattach] = useState(sheet.phase !== 'review');
+  const run = useCleanupRun({ client, reattach });
+  const { attach: attachRun } = run;
 
   const { onKeyDown, onCancel } = useDialogFocus({
     dialogRef,
     initialFocusRef: cancelRef,
-    canClose: !locked,
+    canClose,
     onClose: closeSheet,
   });
 
@@ -176,6 +187,40 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   const total = totalBytes(included);
   const reassurance = useMemo(() => buildReassurance(included), [included]);
   const typedUnmet = hasUnmetTypedConfirm(items, controls);
+
+  const runRows = useMemo<RunRow[]>(() => {
+    if (run.lost && !run.result) return [];
+    const labels = new Map(items.map((item) => [item.itemId, item.label]));
+    const views = new Map(run.items.map((view) => [view.itemId, view]));
+    const order = items.length > 0 ? items.map((item) => item.itemId) : [...views.keys()];
+    return order.map((itemId) => ({
+      itemId,
+      label: labels.get(itemId) ?? itemId,
+      view: views.get(itemId) ?? { itemId, state: 'pending' },
+    }));
+  }, [items, run.items, run.lost, run.result]);
+
+  // The result ends the run: drop what was removed from the queue and selection (silently), then
+  // show it. Failed and skipped items stay where they were, flagged by their result rows.
+  const { phase } = sheet;
+  const { result: runResult, lost: runLost } = run;
+  useEffect(() => {
+    if (phase !== 'executing') return;
+    if (runResult) {
+      if (appliedRunId.current !== runResult.runId) {
+        appliedRunId.current = runResult.runId;
+        applyCleanupResult(runResult.results);
+      }
+      setSheetPhase('result');
+    } else if (runLost) {
+      setSheetPhase('result');
+    }
+  }, [phase, runResult, runLost, applyCleanupResult, setSheetPhase]);
+
+  const rescan = (): void => {
+    void client.scanStart({ force: true });
+    closeSheet();
+  };
 
   const shownError: AppError | null =
     session.error ??
@@ -235,8 +280,9 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
         fail(started.error);
         return;
       }
-      // Seam for the executing and result states: the run is under way. Leave the sheet busy and
-      // hand over through the phase; the run itself is followed through cleanup:current/progress.
+      // The run is under way: follow it by id (events buffered before this point are applied) and
+      // hand the sheet to the Executing state. The sheet stays busy until it closes.
+      attachRun(started.value.runId);
       setSheetPhase('executing');
     } catch {
       fail(REQUEST_FAILED);
@@ -287,6 +333,20 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
 
   const countdown = plan !== null && !expired ? formatCountdown(plan.expiresAt - clock) : null;
 
+  // Mounted from the first render so that text appearing in it is announced.
+  const announcement =
+    sheet.phase === 'executing'
+      ? run.cancelling
+        ? 'Cancelling. The run stops after the current item.'
+        : runRows.length > 0
+          ? `Deleting ${plural(runRows.length, 'item', 'items')}.`
+          : 'Deleting.'
+      : sheet.phase === 'result'
+        ? runResult
+          ? resultSummary(runRows)
+          : 'The cleanup is no longer running.'
+        : '';
+
   return (
     <dialog
       ref={dialogRef}
@@ -297,113 +357,148 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
       aria-busy={plan === null && session.load.status === 'loading'}
       onKeyDown={onKeyDown}
       onCancel={onCancel}
+      onClose={() => {
+        // A close the app did not ask for (a forced close event) must not end a run's view.
+        const element = dialogRef.current;
+        if (!canClose && element?.isConnected && !element.open) element.showModal();
+      }}
     >
-      <header className={styles.header}>
-        {source === 'chat' ? <p className={styles.source}>{CHAT_SOURCE_LINE}</p> : null}
-        <h2 id={titleId} className={styles.title}>
-          {heading}
-        </h2>
-      </header>
-
-      <div className={styles.body} role="region" aria-label="Items to delete" tabIndex={0}>
-        {errorView ? (
-          <StatusMessage
-            variant="error"
-            title={errorView.text}
-            action={errorView.replan ? replanButton : undefined}
-          />
-        ) : null}
-        {stale ? (
-          <StatusMessage
-            variant="banner"
-            tone="warn"
-            title={STALE_PLAN_TEXT}
-            action={errorView?.replan ? undefined : replanButton}
-          />
-        ) : null}
-
-        {session.load.status === 'loading' ? <SkeletonRows /> : null}
-
-        {plan !== null
-          ? groupItems(plan.items).map((group) => (
-              <section key={group.key} className={styles.group} aria-label={group.title}>
-                <h3 className={styles.groupTitle}>
-                  {group.title} ·{' '}
-                  {formatBytes(
-                    totalBytes(group.items.filter((item) => isIncluded(item, controls))),
-                    {
-                      upTo: true,
-                    },
-                  )}
-                </h3>
-                <ul className={styles.itemList}>
-                  {group.items.map((item) => (
-                    <SheetItemRow
-                      key={item.itemId}
-                      item={item}
-                      included={isIncluded(item, controls)}
-                      overridden={controls.overrides.has(item.itemId)}
-                      typed={controls.typed[item.itemId] ?? ''}
-                      disabled={locked}
-                      onOverride={(checked) => {
-                        setOverride(item.itemId, checked);
-                      }}
-                      onTyped={(value) => {
-                        setTyped(item.itemId, value);
-                      }}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))
-          : null}
-
-        {reassurance.length > 0 ? (
-          <div className={styles.reassurance}>
-            {reassurance.map((sentence) => (
-              <p key={sentence}>{sentence}</p>
-            ))}
-          </div>
-        ) : null}
+      <div
+        className={styles.srOnly}
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="sheet-announcer"
+      >
+        {announcement}
       </div>
 
-      <footer className={styles.actions}>
-        {source === 'chat' ? (
-          <button type="button" className={styles.secondary} disabled={locked} onClick={closeSheet}>
-            Back to chat
-          </button>
-        ) : null}
-        <div className={styles.summary}>
-          {plan !== null ? (
-            <>
-              <span className={styles.summaryTotal}>
-                Total · {formatBytes(total, { upTo: true })}
-              </span>
-              <span className={styles.summaryExpiry}>
-                {countdown ? `Plan expires in ${countdown}` : 'Plan expired'}
-              </span>
-            </>
-          ) : null}
-        </div>
-        <button
-          ref={cancelRef}
-          type="button"
-          className={styles.secondary}
-          disabled={locked}
-          onClick={closeSheet}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className={styles.danger}
-          disabled={!busy && !canConfirm}
-          aria-busy={busy}
-          onClick={() => void confirm()}
-        >
-          {busy ? 'Deleting…' : `Delete ${plural(included.length, 'item', 'items')}`}
-        </button>
-      </footer>
+      {sheet.phase !== 'review' ? (
+        <SheetRunView
+          phase={sheet.phase}
+          titleId={titleId}
+          rows={runRows}
+          result={runResult}
+          cancelling={run.cancelling}
+          lost={runLost}
+          onCancel={run.cancel}
+          onClose={closeSheet}
+          onRescan={rescan}
+        />
+      ) : (
+        <>
+          <header className={styles.header}>
+            {source === 'chat' ? <p className={styles.source}>{CHAT_SOURCE_LINE}</p> : null}
+            <h2 id={titleId} className={styles.title}>
+              {heading}
+            </h2>
+          </header>
+
+          <div className={styles.body} role="region" aria-label="Items to delete" tabIndex={0}>
+            {errorView ? (
+              <StatusMessage
+                variant="error"
+                title={errorView.text}
+                action={errorView.replan ? replanButton : undefined}
+              />
+            ) : null}
+            {stale ? (
+              <StatusMessage
+                variant="banner"
+                tone="warn"
+                title={STALE_PLAN_TEXT}
+                action={errorView?.replan ? undefined : replanButton}
+              />
+            ) : null}
+
+            {session.load.status === 'loading' ? <SkeletonRows /> : null}
+
+            {plan !== null
+              ? groupItems(plan.items).map((group) => (
+                  <section key={group.key} className={styles.group} aria-label={group.title}>
+                    <h3 className={styles.groupTitle}>
+                      {group.title} ·{' '}
+                      {formatBytes(
+                        totalBytes(group.items.filter((item) => isIncluded(item, controls))),
+                        {
+                          upTo: true,
+                        },
+                      )}
+                    </h3>
+                    <ul className={styles.itemList}>
+                      {group.items.map((item) => (
+                        <SheetItemRow
+                          key={item.itemId}
+                          item={item}
+                          included={isIncluded(item, controls)}
+                          overridden={controls.overrides.has(item.itemId)}
+                          typed={controls.typed[item.itemId] ?? ''}
+                          disabled={locked}
+                          onOverride={(checked) => {
+                            setOverride(item.itemId, checked);
+                          }}
+                          onTyped={(value) => {
+                            setTyped(item.itemId, value);
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              : null}
+
+            {reassurance.length > 0 ? (
+              <div className={styles.reassurance}>
+                {reassurance.map((sentence) => (
+                  <p key={sentence}>{sentence}</p>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <footer className={styles.actions}>
+            {source === 'chat' ? (
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={locked}
+                onClick={closeSheet}
+              >
+                Back to chat
+              </button>
+            ) : null}
+            <div className={styles.summary}>
+              {plan !== null ? (
+                <>
+                  <span className={styles.summaryTotal}>
+                    Total · {formatBytes(total, { upTo: true })}
+                  </span>
+                  <span className={styles.summaryExpiry}>
+                    {countdown ? `Plan expires in ${countdown}` : 'Plan expired'}
+                  </span>
+                </>
+              ) : null}
+            </div>
+            <button
+              ref={cancelRef}
+              type="button"
+              className={styles.secondary}
+              disabled={locked}
+              onClick={closeSheet}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={styles.danger}
+              disabled={!busy && !canConfirm}
+              aria-busy={busy}
+              onClick={() => void confirm()}
+            >
+              {busy ? 'Deleting…' : `Delete ${plural(included.length, 'item', 'items')}`}
+            </button>
+          </footer>
+        </>
+      )}
     </dialog>
   );
 }

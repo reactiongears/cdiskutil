@@ -193,7 +193,8 @@ describe('ConfirmSheet dialog behaviour', () => {
     await user.keyboard('{Escape}');
     expect(useUiStore.getState().sheet).not.toBeNull();
     expect(dialog()).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    // The Executing state owns the dialog now; its Cancel stops the run, it does not close.
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^Deleting 1 item…$/);
   });
 });
 
@@ -587,6 +588,9 @@ describe('ConfirmSheet confirming', () => {
     expect(cleanupExecute.mock.calls[0]![0].confirmationToken).toBe(
       (confirmed as { value: { confirmationToken: string } }).value.confirmationToken,
     );
-    expect(screen.getByRole('button', { name: 'Deleting…' })).toHaveAttribute('aria-busy', 'true');
+    // The Executing state (and then the Result) takes over the dialog from the review controls.
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Cleanup finished' }),
+    ).toBeVisible();
   });
 });
