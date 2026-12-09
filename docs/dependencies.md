@@ -59,6 +59,16 @@ Recorded outcome (2026-12-09): **pass.**
 - `claude` located by ToolLocator: `/opt/homebrew/bin/claude` -> `/opt/homebrew/Caskroom/claude-code/2.1.311/claude`, version **2.1.311**. This is the tested minimum: it is the version the hard floor is set to. It is below the recommended 2.1.337, so Settings shows the non-blocking "older than recommended" note. The probe passed with it. A newer `~/.local/bin/claude` (2.1.330) was on the machine too, but ToolLocator checks `/opt/homebrew/bin` first.
 - init: `tools` = `mcp__cdu_read__git_log`, `mcp__cdu_read__grep`, `mcp__cdu_read__read_file` (no built-ins), `mcp_servers` = `cdu_read` (source `sdk`, connected), `permissionMode` = `default`. Result: `success`, and the output parsed as `{one_line, full}`.
 
+Live check through the app's own services (2026-12-09): **summary pass; chat answered but produced no plan event.**
+
+Driven against the built app (smoke-mode build, Electron, `CDU_DEV_ROOTS` = the smoke fixture, `CDU_USER_DATA_DIR` = a scratch dir, `HOME` = an empty scratch dir) through `window.cdu` over the Chrome DevTools protocol, so every call went renderer -> preload -> main-process services -> agent-host utility process -> the real Claude login. The throwaway driver lived outside the repo; no credential file was read or copied.
+
+- `claude` 2.1.311 (ToolLocator: `/opt/homebrew/Caskroom/claude-code/2.1.311/claude`), `compatible: true`, `requiredVersion` 2.1.311, `recommendedVersion` 2.1.337. `auth:status` = `signed_in`.
+- Worktree summary of the fixture's `wt-merged`: `ready`, `oneLine` and `full` both non-empty, and the text matched the fixture (branch `merged` of alpha, clean, only `node_modules`/`dist` left).
+- One chat message, "What can I delete safely?": `message_start`, `tool_use`, `tool_result`, about 100 `text_delta`, `done`; no error. The answer named the Safe items from the scan. **No `plan` event (no planId) arrived**: the model listed items with `list_items` and answered in prose without calling `plan_cleanup`. Treat the plan-event step as unverified until a prompt that asks for a plan is tried.
+- No cleanup ran: no plan was created, nothing was confirmed, and the fixture directories were intact afterwards.
+- Finding: with an empty `HOME` the CLI reported signed out (`auth:status` = `signed_out`, summaries `auth_required`, chat `AUTH_REQUIRED`). The macOS login keychain is found through `$HOME/Library` as well as `$USER`. The check passed once the empty `HOME` held a symlink `Library` -> the real `~/Library` (the scan stayed on the empty home, so no repos were discovered from Claude project logs). A packaged app uses the real `HOME`, so this only matters for isolated test runs.
+
 Findings recorded by the probe:
 
 - **The agent env needs `USER`.** When the env holds only `PATH` and `HOME`, the CLI cannot find the macOS keychain login, because it looks the item up by `$USER`. `accountInfo()` then returns `{tokenSource: "none"}`, so a signed-in user reads as signed out. The hardened env is therefore exactly `PATH` (ToolLocator), `HOME` and `USER` (`os.userInfo().username`). It never holds an API key or token.
