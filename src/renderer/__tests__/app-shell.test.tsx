@@ -8,6 +8,7 @@ import indexHtml from '../index.html?raw';
 import { App } from '../app';
 import { AppHeader } from '../components/app-header';
 import { ChatDock } from '../components/chat/chat-dock';
+import { IpcErrorStates } from '../components/ipc-error-states';
 import { NoticeBanner } from '../components/notice-banner';
 import {
   CANCELLED_NOTICE,
@@ -411,5 +412,49 @@ describe('StatusMessage', () => {
     expect(screen.getByText('/Users/a/Library')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('IpcErrorStates', () => {
+  it('shows a scan failure with a Rescan recovery that forces a scan', async () => {
+    const user = userEvent.setup();
+    const scanStart = vi
+      .spyOn(client, 'scanStart')
+      .mockResolvedValue({ ok: true, value: { status: 'started' } });
+    useScanStore.setState({
+      status: 'failed',
+      lastError: { code: 'INTERNAL', message: 'scanCurrent did not complete.' },
+    });
+    render(withClient(<IpcErrorStates />));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent("The scan didn't finish");
+    expect(alert).toHaveTextContent('scanCurrent did not complete.');
+    await user.click(within(alert).getByRole('button', { name: 'Rescan' }));
+    expect(scanStart).toHaveBeenCalledWith({ force: true });
+  });
+
+  it('shows nothing for a cancelled scan', () => {
+    useScanStore.setState({
+      status: 'failed',
+      lastError: { code: 'CANCELLED', message: 'The scan was cancelled.' },
+    });
+    const { container } = render(withClient(<IpcErrorStates />));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows a settings load failure and retries settings:get', async () => {
+    const user = userEvent.setup();
+    const settingsGet = vi.spyOn(client, 'settingsGet');
+    useSettingsStore
+      .getState()
+      .setError({ code: 'INTERNAL', message: 'settingsGet did not complete.' });
+    render(withClient(<IpcErrorStates />));
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(settingsGet).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(useSettingsStore.getState().lastError).toBeNull();
+    });
   });
 });

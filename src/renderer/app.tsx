@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { AppHeader } from './components/app-header';
 import { ChatDock } from './components/chat/chat-dock';
 import { ConfirmSheetHost } from './components/confirm-sheet/confirm-sheet-host';
+import { IpcErrorStates } from './components/ipc-error-states';
 import { NoticeBanner } from './components/notice-banner';
 import { ScanProgressOverlay } from './components/scan-progress-overlay';
 import { Sidebar } from './components/sidebar';
@@ -47,6 +48,7 @@ export function App(): ReactNode {
       <div className={layout.body}>
         <Sidebar />
         <main className={layout.main}>
+          <IpcErrorStates />
           <NoticeBanner />
           <div className={layout.content}>
             <Screen route={route} />
