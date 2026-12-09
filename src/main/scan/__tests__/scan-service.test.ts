@@ -642,6 +642,56 @@ describe('applyCleanupResult', () => {
     expect(ctx.service.start({ force: false })).toEqual({ status: 'cached' });
   });
 
+  it('never lets a later scan emit the pre-cleanup snapshot: a failed or cancelled scan falls back to the corrected result', async () => {
+    const ctx = setup();
+    await startScan(ctx);
+    ctx.scanner.resolveResult(scanResult({ worktrees: [wt('/r/a'), wt('/r/b')] }));
+    await ticks();
+    ctx.service.applyCleanupResult({ removedItemIds: ['wt:/r/a'], updatedWorktrees: [] });
+    const names = (r: ScanResult | null | undefined) => r?.worktrees.map((w) => w.itemId);
+
+    // The scan after the cleanup fails: its final re-emits the last good result, minus the removal.
+    await startScan(ctx);
+    ctx.scanner.reject(new RpcError('TIMEOUT', 'scanner went away'));
+    await ticks();
+    expect(ctx.results.at(-1)?.value).toMatchObject({ final: true, error: { code: 'TIMEOUT' } });
+    expect(names(ctx.results.at(-1)?.value)).toEqual(['wt:/r/b']);
+
+    // Same for a cancelled one.
+    await startScan(ctx);
+    ctx.service.cancel();
+    await ticks();
+    expect(ctx.results.at(-1)?.value.final).toBe(false);
+    expect(names(ctx.results.at(-1)?.value)).toEqual(['wt:/r/b']);
+    expect(names(ctx.service.current().result)).toEqual(['wt:/r/b']);
+  });
+
+  it('emits nothing after a scan result: a trailing throttled partial dies with its scan', async () => {
+    vi.useFakeTimers();
+    const ctx = setup();
+    await startScan(ctx);
+    const requestId = ctx.scanner.scanRequest.requestId;
+    const partial = (path: string): ScannerEvent => ({
+      type: 'partial',
+      requestId,
+      result: scanResult({ final: false, worktrees: [wt(path)] }),
+    });
+    ctx.scanner.emit(partial('/r/old')); // leading edge: goes out now
+    ctx.scanner.emit(partial('/r/stale')); // parked behind a trailing timer
+    ctx.scanner.resolveResult(scanResult({ scannedAt: 9, worktrees: [wt('/r/new')] }));
+    await ticks();
+    const emitted = ctx.results.length;
+    expect(ctx.results.at(-1)?.value).toMatchObject({ final: true, scannedAt: 9 });
+
+    // The cleanup that follows removes /r/new; the timer must not resurrect anything over it.
+    ctx.service.applyCleanupResult({ removedItemIds: ['wt:/r/new'], updatedWorktrees: [] });
+    await vi.advanceTimersByTimeAsync(THROTTLE_INTERVAL_MS * 20);
+    const after = ctx.results.slice(emitted).map((r) => r.value);
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ final: true, scannedAt: 9, worktrees: [] });
+    expect(ctx.results.at(-1)?.value.worktrees).toEqual([]);
+  });
+
   it('does nothing without a current result or without changes', async () => {
     const ctx = setup();
     ctx.service.applyCleanupResult({ removedItemIds: ['wt:/r/a'], updatedWorktrees: [] });
