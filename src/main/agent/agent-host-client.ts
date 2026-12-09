@@ -12,12 +12,16 @@ import path from 'node:path';
 import {
   AgentHostEventSchema,
   AgentHostResponseSchema,
+  ChatToolRequestSchema,
   type AgentHostConfig,
   type AgentHostEvent,
   type AgentHostRequest,
   type AgentHostResponse,
   type AgentSummary,
   type AuthStatus,
+  type ChatEvent,
+  type ChatToolReply,
+  type ChatToolRequest,
   type DockerItem,
   type WorktreeItem,
 } from '@shared/contracts';
@@ -37,10 +41,34 @@ export const CONFIGURE_TIMEOUT_MS = 10_000;
 
 export type AuthState = AuthStatus['state'];
 
-export type AgentHostTransport = Pick<
-  UtilityHost<AgentHostResponse, AgentHostEvent, AgentHostRequest>,
-  'request' | 'onCrash' | 'stop'
+type AgentUtilityHost = UtilityHost<
+  AgentHostResponse,
+  AgentHostEvent,
+  AgentHostRequest,
+  ChatToolRequest
 >;
+
+/** `onEvent` and `setRequestHandler` are needed for chat only; summaries work without them. */
+export type AgentHostTransport = Pick<AgentUtilityHost, 'request' | 'onCrash' | 'stop'> &
+  Partial<Pick<AgentUtilityHost, 'onEvent' | 'setRequestHandler'>>;
+
+/** Answers one chat tool call of the agent host (list_items, get_item_details, plan_cleanup). */
+export type ChatToolHandler = (
+  request: ChatToolRequest,
+  ctx: { signal: AbortSignal },
+) => Promise<ChatToolReply>;
+
+/** What the chat service needs from the agent. */
+export interface ChatAgent {
+  /** Starts a chat message; events follow through onChatEvent. Rejects when it could not start. */
+  chatSend(messageId: string, text: string): Promise<void>;
+  /** True when the agent had that message running. */
+  chatAbort(messageId: string): Promise<boolean>;
+  onChatEvent(listener: (event: ChatEvent) => void): () => void;
+  /** The handler for the agent's chat tool calls; the last one set wins. */
+  setChatToolHandler(handler: ChatToolHandler | null): void;
+  onCrash(listener: (info: CrashInfo) => void): () => void;
+}
 
 /** What the summary service needs from the agent. */
 export interface SummaryAgent {
@@ -54,7 +82,7 @@ export interface AgentCallOptions {
   timeoutMs?: number;
 }
 
-export interface AgentHostClient extends SummaryAgent {
+export interface AgentHostClient extends SummaryAgent, ChatAgent {
   /** Runs the configure step now (otherwise it happens before the first request). */
   ensureConfigured(): Promise<void>;
   onCrash(listener: (info: CrashInfo) => void): () => void;
@@ -82,15 +110,14 @@ export interface AgentUtilityHostOptions {
 }
 
 /** The UtilityHost for the agent host entry. Nothing is forked until the first request. */
-export function createAgentUtilityHost(
-  options: AgentUtilityHostOptions,
-): UtilityHost<AgentHostResponse, AgentHostEvent, AgentHostRequest> {
-  return createUtilityHost<AgentHostResponse, AgentHostEvent, AgentHostRequest>({
+export function createAgentUtilityHost(options: AgentUtilityHostOptions): AgentUtilityHost {
+  return createUtilityHost<AgentHostResponse, AgentHostEvent, AgentHostRequest, ChatToolRequest>({
     name: 'agent-host',
     entryPath: options.entryPath,
     deps: options.deps,
     responseSchema: AgentHostResponseSchema,
     eventSchema: AgentHostEventSchema,
+    childRequestSchema: ChatToolRequestSchema,
     ...(options.requestTimeoutMs === undefined
       ? {}
       : { requestTimeoutMs: options.requestTimeoutMs }),
@@ -254,6 +281,36 @@ export function createAgentHostClient(options: AgentHostClientOptions): AgentHos
       return toSummary(
         await call((requestId) => ({ type: 'summary_docker', requestId, item }), callOptions),
       );
+    },
+    async chatSend(messageId, text) {
+      const res = await call((requestId) => ({
+        type: 'chat_send',
+        requestId,
+        messageId,
+        text,
+      }));
+      if (res.type === 'chat_ack') return;
+      if (res.type === 'error') {
+        throw new IpcError(res.error.code, res.error.message, res.error.retryable);
+      }
+      throw new IpcError('INTERNAL', 'unexpected chat reply');
+    },
+    async chatAbort(messageId) {
+      const res = await call(() => ({ type: 'chat_abort', messageId }));
+      if (res.type === 'chat_ack') return res.active;
+      if (res.type === 'error') {
+        throw new IpcError(res.error.code, res.error.message, res.error.retryable);
+      }
+      throw new IpcError('INTERNAL', 'unexpected chat reply');
+    },
+    onChatEvent(listener) {
+      if (host.onEvent === undefined) return () => undefined;
+      return host.onEvent((event) => {
+        if (event.type === 'chat_event') listener(event.event);
+      });
+    },
+    setChatToolHandler(handler) {
+      host.setRequestHandler?.(handler);
     },
     onCrash: (listener) => host.onCrash(listener),
     stop() {

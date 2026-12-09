@@ -3,6 +3,7 @@ import { ChatEventSchema, ChatSendArgsSchema } from '../chat';
 import { AppErrorSchema } from '../errors';
 import { ItemIdSchema } from '../ids';
 import { AuthStatusSchema } from '../ipc';
+import { CleanupActionSchema } from '../plan';
 import { DockerItemSchema, WorktreeItemSchema } from '../scan';
 
 const RequestId = z.string().min(1).max(128);
@@ -30,7 +31,7 @@ export const AgentSummarySchema = z.strictObject({
 });
 export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 
-/** main -> agent host. CDU031 extends this union. */
+/** main -> agent host. */
 export const AgentHostRequestSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ping'), nonce: Nonce }),
   z.strictObject({
@@ -82,13 +83,22 @@ const SummaryMessage = z.strictObject({
   summary: AgentSummarySchema,
 });
 const ChatEventMessage = z.strictObject({ type: z.literal('chat_event'), event: ChatEventSchema });
+/**
+ * Answers chat_send (the session was started; events follow as chat_event) and chat_abort
+ * (`active` says whether a chat with that messageId was running).
+ */
+const ChatAckMessage = z.strictObject({
+  type: z.literal('chat_ack'),
+  messageId: z.string().min(1).max(128),
+  active: z.boolean(),
+});
 const ErrorMessage = z.strictObject({
   type: z.literal('error'),
   requestId: RequestId,
   error: AppErrorSchema,
 });
 
-/** agent host -> main. CDU031 extends this union. */
+/** agent host -> main. */
 export const AgentHostMessageSchema = z.discriminatedUnion('type', [
   ReadyMessage,
   PongMessage,
@@ -96,6 +106,7 @@ export const AgentHostMessageSchema = z.discriminatedUnion('type', [
   AuthResultMessage,
   SummaryMessage,
   ChatEventMessage,
+  ChatAckMessage,
   ErrorMessage,
 ]);
 export type AgentHostMessage = z.infer<typeof AgentHostMessageSchema>;
@@ -106,6 +117,7 @@ export const AgentHostResponseSchema = z.discriminatedUnion('type', [
   ConfiguredMessage,
   AuthResultMessage,
   SummaryMessage,
+  ChatAckMessage,
   ErrorMessage,
 ]);
 export type AgentHostResponse = z.infer<typeof AgentHostResponseSchema>;
@@ -113,3 +125,48 @@ export type AgentHostResponse = z.infer<typeof AgentHostResponseSchema>;
 /** The agent-host messages pushed outside a request/response pair (RPC events). */
 export const AgentHostEventSchema = z.discriminatedUnion('type', [ReadyMessage, ChatEventMessage]);
 export type AgentHostEvent = z.infer<typeof AgentHostEventSchema>;
+
+// ---------------------------------------------------------------------------------------
+// Chat tool RPCs: the agent host's chat session forwards each MCP tool call to main, which
+// answers from the scan registry and plan registry. These travel agent host -> main as RPC
+// requests (the reverse direction of everything above). Every request carries the messageId of
+// the chat message it belongs to; main refuses a call for any other message.
+
+/** Item ids the model may pass to plan_cleanup in one call. */
+export const CHAT_PLAN_ITEMS_MAX = 200;
+/** list_items returns at most this many items; the rest is reported as a count. */
+export const CHAT_LIST_ITEMS_MAX = 200;
+
+const ChatMessageId = z.string().min(1).max(128);
+
+export const ChatToolRequestSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('chat_tool_list_items'),
+    messageId: ChatMessageId,
+    kind: z.enum(['worktree', 'docker']).optional(),
+  }),
+  z.strictObject({
+    type: z.literal('chat_tool_get_item_details'),
+    messageId: ChatMessageId,
+    itemId: ItemIdSchema,
+  }),
+  z.strictObject({
+    type: z.literal('chat_tool_plan_cleanup'),
+    messageId: ChatMessageId,
+    itemIds: z.array(ItemIdSchema).min(1).max(CHAT_PLAN_ITEMS_MAX),
+    action: CleanupActionSchema,
+  }),
+]);
+export type ChatToolRequest = z.infer<typeof ChatToolRequestSchema>;
+
+/**
+ * `text` is plain text for the model (the agent host wraps scan data in untrusted-data
+ * delimiters). `planId` is set only when plan_cleanup stored a plan.
+ */
+export const ChatToolReplySchema = z.strictObject({
+  type: z.literal('chat_tool_reply'),
+  ok: z.boolean(),
+  text: z.string().max(200_000),
+  planId: z.string().min(1).max(128).optional(),
+});
+export type ChatToolReply = z.infer<typeof ChatToolReplySchema>;

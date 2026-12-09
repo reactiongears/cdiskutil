@@ -22,10 +22,11 @@ import type {
   Options,
   PermissionResult,
 } from '@anthropic-ai/claude-agent-sdk';
+import { CHAT_TOOL_NAMES, CHAT_TOOLS_SERVER_NAME } from './chat-tools';
 import { READ_TOOL_NAMES, READ_TOOLS_SERVER_NAME } from './read-tools';
-import { DOCKER_SYSTEM_PROMPT, SUMMARY_SYSTEM_PROMPT } from './prompts';
+import { CHAT_SYSTEM_PROMPT, DOCKER_SYSTEM_PROMPT, SUMMARY_SYSTEM_PROMPT } from './prompts';
 
-export type SessionType = 'summary' | 'docker_read';
+export type SessionType = 'summary' | 'docker_read' | 'chat';
 
 export function mcpToolName(server: string, toolName: string): string {
   return `mcp__${server}__${toolName}`;
@@ -38,8 +39,32 @@ export const SUMMARY_ALLOWED_TOOLS: readonly string[] = Object.freeze(
 /** The Docker-read session has no tools at all. */
 export const DOCKER_ALLOWED_TOOLS: readonly string[] = Object.freeze([]);
 
+/** The exact tool list a chat session's init message must report: plan-only, no file tools. */
+export const CHAT_ALLOWED_TOOLS: readonly string[] = Object.freeze(
+  CHAT_TOOL_NAMES.map((name) => mcpToolName(CHAT_TOOLS_SERVER_NAME, name)),
+);
+
 export function allowedToolsFor(sessionType: SessionType): readonly string[] {
-  return sessionType === 'summary' ? SUMMARY_ALLOWED_TOOLS : DOCKER_ALLOWED_TOOLS;
+  switch (sessionType) {
+    case 'summary':
+      return SUMMARY_ALLOWED_TOOLS;
+    case 'chat':
+      return CHAT_ALLOWED_TOOLS;
+    case 'docker_read':
+      return DOCKER_ALLOWED_TOOLS;
+  }
+}
+
+/** The one in-process MCP server a session type may carry; null for none. */
+export function serverNameFor(sessionType: SessionType): string | null {
+  switch (sessionType) {
+    case 'summary':
+      return READ_TOOLS_SERVER_NAME;
+    case 'chat':
+      return CHAT_TOOLS_SERVER_NAME;
+    case 'docker_read':
+      return null;
+  }
 }
 
 /**
@@ -134,6 +159,7 @@ export const HARDENED_FLAG_SETTINGS = Object.freeze({
 export const DEFAULT_MAX_TURNS: Record<SessionType, number> = {
   summary: 8,
   docker_read: 1,
+  chat: 6,
 };
 
 const DENY_MESSAGE = 'This tool is not available in this session.';
@@ -176,6 +202,8 @@ export interface HardenedOptionsInput {
   cwd: string;
   /** Required for summary sessions, forbidden for Docker-read sessions. */
   readToolsServer?: McpSdkServerConfigWithInstance;
+  /** Required for chat sessions, forbidden for the others. */
+  chatToolsServer?: McpSdkServerConfigWithInstance;
   abortController?: AbortController;
   maxTurns?: number;
   model?: string;
@@ -187,6 +215,17 @@ const USER_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 function assertAbsolute(name: string, value: string): void {
   if (typeof value !== 'string' || !path.isAbsolute(value) || value.includes('\0')) {
     throw new Error(`${name} must be an absolute path`);
+  }
+}
+
+function systemPromptFor(sessionType: SessionType): string {
+  switch (sessionType) {
+    case 'summary':
+      return SUMMARY_SYSTEM_PROMPT;
+    case 'chat':
+      return CHAT_SYSTEM_PROMPT;
+    case 'docker_read':
+      return DOCKER_SYSTEM_PROMPT;
   }
 }
 
@@ -210,16 +249,23 @@ export function buildHardenedOptions(input: HardenedOptionsInput): Options {
 
   const allowed = allowedToolsFor(sessionType);
   let mcpServers: Options['mcpServers'];
-  let serverName: string | null = null;
+  const serverName = serverNameFor(sessionType);
   if (sessionType === 'summary') {
     const server = input.readToolsServer;
     if (server === undefined || server.type !== 'sdk' || server.name !== READ_TOOLS_SERVER_NAME) {
       throw new Error('summary sessions need the in-process read tools server');
     }
-    serverName = READ_TOOLS_SERVER_NAME;
+    if (input.chatToolsServer !== undefined) throw new Error('summary sessions take no chat tools');
     mcpServers = { [READ_TOOLS_SERVER_NAME]: server };
+  } else if (sessionType === 'chat') {
+    const server = input.chatToolsServer;
+    if (server === undefined || server.type !== 'sdk' || server.name !== CHAT_TOOLS_SERVER_NAME) {
+      throw new Error('chat sessions need the in-process chat tools server');
+    }
+    if (input.readToolsServer !== undefined) throw new Error('chat sessions take no file tools');
+    mcpServers = { [CHAT_TOOLS_SERVER_NAME]: server };
   } else {
-    if (input.readToolsServer !== undefined) {
+    if (input.readToolsServer !== undefined || input.chatToolsServer !== undefined) {
       throw new Error('Docker-read sessions take no MCP server');
     }
     mcpServers = {};
@@ -239,10 +285,11 @@ export function buildHardenedOptions(input: HardenedOptionsInput): Options {
     plugins: [],
     persistSession: false,
     verbatimPrompts: true,
-    includePartialMessages: false,
+    // Chat streams text deltas; the one-shot session types read only the result.
+    includePartialMessages: sessionType === 'chat',
     env: { PATH: input.agentPath, HOME: input.home, USER: input.user },
     pathToClaudeCodeExecutable: input.claudePath,
-    systemPrompt: sessionType === 'summary' ? SUMMARY_SYSTEM_PROMPT : DOCKER_SYSTEM_PROMPT,
+    systemPrompt: systemPromptFor(sessionType),
     maxTurns: input.maxTurns ?? DEFAULT_MAX_TURNS[sessionType],
   };
   if (input.abortController) options.abortController = input.abortController;

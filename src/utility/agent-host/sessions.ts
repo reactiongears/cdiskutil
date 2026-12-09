@@ -23,13 +23,19 @@ import type {
   WorktreeItem,
 } from '@shared/contracts';
 import { buildDockerPrompt, buildSummaryPrompt } from './prompts';
-import { createReadToolsServer, READ_TOOLS_SERVER_NAME, type GitRead } from './read-tools';
-import { allowedToolsFor, buildHardenedOptions, type SessionType } from './sdk-options';
+import { createReadToolsServer, type GitRead } from './read-tools';
+import {
+  allowedToolsFor,
+  buildHardenedOptions,
+  serverNameFor,
+  type SessionType,
+} from './sdk-options';
 
 export const MAX_CONCURRENT_SESSIONS = 2;
 export const SESSION_TIMEOUT_MS: Record<SessionType, number> = {
   summary: 180_000,
   docker_read: 90_000,
+  chat: 300_000,
 };
 export const AUTH_CACHE_TTL_MS = 5 * 60_000;
 export const AUTH_PROBE_TIMEOUT_MS = 30_000;
@@ -134,7 +140,7 @@ export interface SessionSpec {
   timeoutMs?: number;
 }
 
-const AUTH_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed']);
+export const AUTH_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed']);
 
 function err(code: AppError['code'], message: string, retryable?: boolean): SessionOutcome {
   return {
@@ -154,7 +160,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 export function checkInit(sessionType: SessionType, init: InitReport): string | null {
   if (!sameSet(init.tools, allowedToolsFor(sessionType))) return 'tool list does not match';
   if (init.permissionMode !== 'default') return 'permission mode is not default';
-  const expectedServers = sessionType === 'summary' ? [READ_TOOLS_SERVER_NAME] : [];
+  const expectedName = serverNameFor(sessionType);
+  const expectedServers = expectedName === null ? [] : [expectedName];
   const servers = init.mcpServers.map((s) => s.name);
   if (!servers.every((name) => expectedServers.includes(name))) return 'unexpected MCP server';
   if (init.mcpServers.some((s) => s.source !== undefined && s.source !== 'sdk')) {
@@ -428,6 +435,31 @@ export class AgentSessions {
 
   async readDocker(item: DockerItem, signal?: AbortSignal): Promise<SessionOutcome> {
     return this.run({ sessionType: 'docker_read', prompt: buildDockerPrompt(item) }, signal);
+  }
+
+  /**
+   * What a chat session needs before it starts: the config, or the reason it cannot run (not
+   * configured, or the cached sign-in verdict is signed out). Chat sessions are not counted by
+   * the summary gate: main allows one chat message at a time, so a long summary queue cannot
+   * starve the user's chat.
+   */
+  prepareChat():
+    { ok: true; config: AgentHostConfig; deps: SessionDeps } | { ok: false; error: AppError } {
+    if (this.config === null) {
+      return {
+        ok: false,
+        error: { code: 'AGENT_UNAVAILABLE', message: 'agent host is not configured' },
+      };
+    }
+    if (this.auth?.state === 'signed_out' && this.freshAuth()) {
+      return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Claude sign-in required' } };
+    }
+    return { ok: true, config: this.config, deps: this.deps };
+  }
+
+  /** A session saw an authentication failure: remember the signed-out state. */
+  markSignedOut(): void {
+    this.auth = { state: 'signed_out', at: this.deps.now() };
   }
 
   /** Runs any session spec under the concurrency gate (also used by the probe). */

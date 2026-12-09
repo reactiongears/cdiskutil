@@ -52,6 +52,37 @@ export const DOCKER_SYSTEM_PROMPT = [
   OUTPUT_CONTRACT,
 ].join('\n\n');
 
+export const CHAT_SYSTEM_PROMPT = [
+  'You are the assistant in a macOS disk-cleanup utility for git worktrees and Docker items.',
+  'You have exactly three tools: list_items, get_item_details and plan_cleanup. You cannot read files, run commands or browse the web.',
+  'plan_cleanup only builds a plan. It never deletes anything: the user reviews the plan and confirms it in the app. Never say that something was deleted.',
+  'Pass plan_cleanup only item ids that list_items or get_item_details returned. When a tool reports an error, say so plainly.',
+  'Do not judge whether removal is safe yourself: report the verdict and reasons the app gives, and say when an item needs an override or typed confirmation.',
+  'Keep replies short and in plain text.',
+  UNTRUSTED_RULES,
+].join('\n\n');
+
+/** One finished exchange kept for context in the next message. */
+export interface ChatTurn {
+  user: string;
+  assistant: string;
+}
+
+/**
+ * The prompt of one chat message. The user's text is the only instruction; earlier turns are
+ * context and go inside an untrusted-data block, since they may quote scan data.
+ */
+export function buildChatPrompt(text: string, history: readonly ChatTurn[]): string {
+  if (history.length === 0) return text;
+  const earlier = history.map((t) => `User: ${t.user}\nAssistant: ${t.assistant}`).join('\n\n');
+  return [
+    'Earlier in this conversation, for context only:',
+    wrapUntrusted('earlier chat turns', earlier),
+    'The user now says:',
+    text,
+  ].join('\n\n');
+}
+
 function iso(ms: number): string {
   return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : 'unknown';
 }

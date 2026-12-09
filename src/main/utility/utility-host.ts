@@ -12,6 +12,7 @@ import {
   fromEventPort,
   RpcError,
   type EventPortLike,
+  type RequestHandler,
   type RequestOptions,
   type RpcEndpoint,
   type RpcPort,
@@ -85,7 +86,13 @@ export interface CrashInfo {
   respawned: boolean;
 }
 
-export interface UtilityHostOptions<InRes, InEvt> {
+/** Answers a request the child sends to main (chat tool calls). */
+export type ChildRequestHandler<InReq> = (
+  payload: InReq,
+  ctx: { signal: AbortSignal },
+) => Promise<unknown> | unknown;
+
+export interface UtilityHostOptions<InRes, InEvt, InReq = never> {
   /** Shown to Electron as the service name and in crash reports. */
   name: string;
   /** Path from src/main/utility/entries.ts. */
@@ -93,31 +100,34 @@ export interface UtilityHostOptions<InRes, InEvt> {
   deps: UtilityHostDeps;
   responseSchema: z.ZodType<InRes>;
   eventSchema: z.ZodType<InEvt>;
+  /** Validates requests the child sends to main; they are dropped when absent. */
+  childRequestSchema?: z.ZodType<InReq>;
   pingIntervalMs?: number;
   silenceLimitMs?: number;
   /** Timeout for requests that do not pass their own; none when absent. */
   requestTimeoutMs?: number;
 }
 
-interface Running<InRes, InEvt, Out> {
+interface Running<InRes, InEvt, Out, InReq> {
   child: UtilityChildLike;
-  endpoint: RpcEndpoint<never, InRes, InEvt, Out>;
+  endpoint: RpcEndpoint<InReq, InRes, InEvt, Out>;
   lastSeen: number;
 }
 
-export class UtilityHost<InRes, InEvt, Out> {
-  private readonly opts: UtilityHostOptions<InRes, InEvt>;
+export class UtilityHost<InRes, InEvt, Out, InReq = never> {
+  private readonly opts: UtilityHostOptions<InRes, InEvt, InReq>;
   private readonly pingMs: number;
   private readonly silenceMs: number;
   private readonly crashListeners = new Set<(info: CrashInfo) => void>();
   private readonly eventListeners = new Set<(event: InEvt) => void>();
-  private current: Running<InRes, InEvt, Out> | null = null;
+  private childRequestHandler: ChildRequestHandler<InReq> | null = null;
+  private current: Running<InRes, InEvt, Out, InReq> | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private started = false;
   private stopped = false;
   private spawnCount = 0;
 
-  constructor(opts: UtilityHostOptions<InRes, InEvt>) {
+  constructor(opts: UtilityHostOptions<InRes, InEvt, InReq>) {
     this.opts = opts;
     this.pingMs = opts.pingIntervalMs ?? PING_INTERVAL_MS;
     this.silenceMs = opts.silenceLimitMs ?? SILENCE_LIMIT_MS;
@@ -149,6 +159,11 @@ export class UtilityHost<InRes, InEvt, Out> {
     this.spawn();
     this.timer = setInterval(() => this.watchdog(), this.pingMs);
     this.timer.unref?.();
+  }
+
+  /** Sets the handler for requests the child sends to main; the last one set wins. */
+  setRequestHandler(handler: ChildRequestHandler<InReq> | null): void {
+    this.childRequestHandler = handler;
   }
 
   /** Sends a request to the child, forking it first when it is not running. */
@@ -188,8 +203,8 @@ export class UtilityHost<InRes, InEvt, Out> {
       const child = deps.fork(entryPath, { serviceName: name });
       forked = child;
       const channel = deps.createChannel();
-      const endpoint: RpcEndpoint<never, InRes, InEvt, Out> = createRpcEndpoint<
-        never,
+      const endpoint: RpcEndpoint<InReq, InRes, InEvt, Out> = createRpcEndpoint<
+        InReq,
         InRes,
         InEvt,
         Out
@@ -197,13 +212,19 @@ export class UtilityHost<InRes, InEvt, Out> {
         port: channel.port1,
         responseSchema: this.opts.responseSchema,
         eventSchema: this.opts.eventSchema,
+        ...(this.opts.childRequestSchema === undefined
+          ? {}
+          : {
+              requestSchema: this.opts.childRequestSchema,
+              handler: this.answerChild as unknown as RequestHandler<InReq, Out>,
+            }),
         onEvent: (event) => this.dispatchEvent(event),
         onActivity: () => {
           if (this.current?.endpoint === endpoint) this.current.lastSeen = Date.now();
         },
         idPrefix: `${name}-`,
       });
-      const running: Running<InRes, InEvt, Out> = { child, endpoint, lastSeen: Date.now() };
+      const running: Running<InRes, InEvt, Out, InReq> = { child, endpoint, lastSeen: Date.now() };
       this.current = running;
       this.spawnCount += 1;
       child.onExit((code) => this.onChildExit(running, code));
@@ -219,6 +240,15 @@ export class UtilityHost<InRes, InEvt, Out> {
     }
   }
 
+  private readonly answerChild = async (
+    payload: InReq,
+    ctx: { signal: AbortSignal },
+  ): Promise<unknown> => {
+    const handler = this.childRequestHandler;
+    if (handler === null) throw new RpcError('INTERNAL', 'no handler for this request');
+    return handler(payload, ctx);
+  };
+
   private watchdog(): void {
     const running = this.current;
     if (running === null || this.stopped) return;
@@ -232,7 +262,7 @@ export class UtilityHost<InRes, InEvt, Out> {
     running.endpoint.heartbeat(this.pingMs).catch(() => undefined);
   }
 
-  private onChildExit(exited: Running<InRes, InEvt, Out>, code: number | null): void {
+  private onChildExit(exited: Running<InRes, InEvt, Out, InReq>, code: number | null): void {
     if (this.current !== exited) return; // already replaced or stopped by us
     this.teardown('INTERNAL', `${this.opts.name} exited`);
     this.notifyCrash({ reason: 'exit', exitCode: code, respawned: false });
@@ -277,8 +307,8 @@ export class UtilityHost<InRes, InEvt, Out> {
   }
 }
 
-export function createUtilityHost<InRes, InEvt, Out>(
-  opts: UtilityHostOptions<InRes, InEvt>,
-): UtilityHost<InRes, InEvt, Out> {
-  return new UtilityHost<InRes, InEvt, Out>(opts);
+export function createUtilityHost<InRes, InEvt, Out, InReq = never>(
+  opts: UtilityHostOptions<InRes, InEvt, InReq>,
+): UtilityHost<InRes, InEvt, Out, InReq> {
+  return new UtilityHost<InRes, InEvt, Out, InReq>(opts);
 }
