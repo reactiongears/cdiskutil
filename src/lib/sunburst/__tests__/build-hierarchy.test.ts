@@ -195,3 +195,46 @@ describe('buildHierarchy', () => {
     expect(Math.max(...arcs.map((a) => a.depth))).toBeLessThanOrEqual(5);
   });
 });
+
+describe('buildHierarchy with same-named repos', () => {
+  const primary = (path: string, repo: string, size: number): WorktreeItem => {
+    const item = wt(path, repo, size);
+    return { ...item, flags: { ...item.flags, primary: true } };
+  };
+  const work = '/Users/me/work/api';
+  const personal = '/Users/me/personal/api';
+  const twins = [
+    primary(work, 'api', 100),
+    wt(`${work}/.claude/worktrees/feat-a`, 'api', 10),
+    primary(personal, 'api', 200),
+    wt(`${personal}/.claude/worktrees/feat-b`, 'api', 20),
+  ];
+  const repoNodes = (r: HierarchyNode): HierarchyNode[] => find(r, WORKTREES_ID)!.children!;
+
+  it('keeps two repos that share a folder name apart, labelled by their parent folder', () => {
+    const repos = repoNodes(buildHierarchy(scan(twins, [])));
+    expect(repos.map((n) => n.name)).toEqual(['api (work)', 'api (personal)']);
+    expect(repos.map((n) => n.sizeBytes)).toEqual([110, 220]);
+    expect(repos.map((n) => n.children!.length)).toEqual([2, 2]);
+    expect(new Set(repos.map((n) => n.id)).size).toBe(2);
+  });
+
+  it('keeps node ids stable across rebuilds of the same input', () => {
+    const a = ids(buildHierarchy(scan(twins, [])));
+    const b = ids(buildHierarchy(scan([...twins], [])));
+    expect(b).toEqual(a);
+  });
+
+  it('puts a linked worktree outside the checkout with the repo in its own folder', () => {
+    const linked = wt('/Users/me/work/api-hotfix', 'api', 5);
+    const repos = repoNodes(buildHierarchy(scan([...twins, linked], [])));
+    expect(repos[0]!.name).toBe('api (work)');
+    expect(repos[0]!.sizeBytes).toBe(115);
+    expect(repos[1]!.sizeBytes).toBe(220);
+  });
+
+  it('leaves a single repo name unqualified and with its plain id', () => {
+    const repos = repoNodes(buildHierarchy(scan([twins[0]!, twins[1]!], [])));
+    expect(repos.map((n) => [n.id, n.name])).toEqual([['repo:api', 'api']]);
+  });
+});

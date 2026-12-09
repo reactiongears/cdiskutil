@@ -40,6 +40,8 @@ function scanWithTinyItems(count: number): ScanResult {
     branch: `tiny-${i}`,
     sizeBytes: 1,
     breakdown: [],
+    // Linked worktrees: a primary one at /fixture/tiny-N would be a separate checkout.
+    flags: { ...template.flags, primary: false },
   }));
   return { ...base, worktrees: [...base.worktrees, ...tiny] };
 }

@@ -116,6 +116,35 @@ describe('Overview: results', () => {
     expect(screen.getByText(/in Docker images, cache and volumes/)).toBeInTheDocument();
   });
 
+  it('gives same-named repos in different folders their own legend rows', async () => {
+    const base = await scanWith();
+    const template = base.worktrees[0]!;
+    const sized = (path: string, primary: boolean): ScanResult['worktrees'][number] => ({
+      ...template,
+      itemId: `wt:${path}`,
+      path,
+      repo: 'api',
+      sizeBytes: 1000,
+      breakdown: [],
+      flags: { ...template.flags, primary },
+    });
+    const result: ScanResult = {
+      ...base,
+      dockerItems: [],
+      worktrees: [
+        sized('/Users/me/work/api', true),
+        sized('/Users/me/work/api/.claude/worktrees/feat-a', false),
+        sized('/Users/me/personal/api', true),
+      ],
+    };
+    const rows = buildLegend(result).groups[0]?.rows ?? [];
+    expect(rows.map((row) => [row.label, row.sizeBytes])).toEqual([
+      ['api (work)', 2000],
+      ['api (personal)', 1000],
+    ]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(2);
+  });
+
   it('lists legend rows with sizes and verdict icons that carry text labels', async () => {
     const result = await scanWith();
     seedResult(result);
