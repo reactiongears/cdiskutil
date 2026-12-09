@@ -1,4 +1,6 @@
-import type { App, BrowserWindow, Net } from 'electron';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { App, BrowserWindow, Net, WebContents } from 'electron';
 import { ScannerEventSchema, ScannerResponseSchema } from '@shared/contracts';
 import { APP_ENTRY_URL, APP_ORIGIN, RENDERER_CSP } from './app-protocol';
 import { createUtilityHost, type UtilityHostDeps } from './utility/utility-host';
@@ -7,11 +9,24 @@ import { createUtilityHost, type UtilityHostDeps } from './utility/utility-host'
 // error, CSP violation, load failure, preload error or renderer crash, checks the bridge and the
 // served CSP, forks the scanner utility process and completes a ping round trip over port-rpc,
 // then exits 0 (pass) or 1 (fail).
+//
+// With a fixture (CDU_DEV_ROOTS pointing at scripts/make-smoke-fixture.sh's output; index.ts hands
+// the resolved roots in) it also drives the real app over the fixture: the scan finds the
+// `wt-merged` worktree, the Overview sunburst has paths, and capturePage PNGs of Overview,
+// Worktrees, Docker and the confirmation sheet land in the screenshot directory. The sheet is
+// opened for review only: the self-test never presses Delete, and it checks that the fixture
+// worktree is still on disk afterwards.
 
 /** How the self-test reaches the scanner: the built entry path and the Electron-bound deps. */
 export interface SelftestScanner {
   entryPath: string;
   deps: UtilityHostDeps;
+}
+
+/** Fixture run: the scan roots main was given and where the screenshots are written. */
+export interface SelftestFixture {
+  devRoots: readonly string[];
+  screenshotDir: string;
 }
 
 export interface SelftestDeps {
@@ -20,6 +35,8 @@ export interface SelftestDeps {
   net: Pick<Net, 'fetch'>;
   /** When given, the self-test forks the scanner and pings it. */
   scanner?: SelftestScanner;
+  /** When given, the self-test also drives the scan, the screens and the confirmation sheet. */
+  fixture?: SelftestFixture;
   timeoutMs?: number;
   settleMs?: number;
 }
@@ -70,12 +87,152 @@ async function probeScanner(
   }
 }
 
+const FIXTURE_TIMEOUT_MS = 120_000;
+const POLL_MS = 250;
+const SCREEN_SETTLE_MS = 700;
+const WAIT_STEP_MS = 30_000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Presses the sidebar entry whose label starts with `label`. */
+const clickNav = (label: string) =>
+  `[...document.querySelectorAll('nav[aria-label="Sections"] button')]
+     .find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)}))?.click()`;
+
+/** Presses the first button whose text starts with `label`, optionally inside `scope`. */
+const clickButton = (label: string, scope = 'document') =>
+  `[...${scope}.querySelectorAll('button')]
+     .find((b) => !b.disabled && b.textContent.trim().startsWith(${JSON.stringify(label)}))?.click()`;
+
+/** The path span of the worktree row whose path ends with `/name` and lies under `root`. */
+const worktreePathSpan = (root: string, name: string) =>
+  `[...document.querySelectorAll('tbody span[title]')].find((s) =>
+     s.title.startsWith(${JSON.stringify(`${root}/`)}) && s.title.endsWith(${JSON.stringify(`/${name}`)}))`;
+
+async function waitFor(
+  wc: WebContents,
+  what: string,
+  expression: string,
+  fail: (reason: string) => void,
+): Promise<boolean> {
+  const deadline = Date.now() + WAIT_STEP_MS;
+  while (Date.now() < deadline) {
+    if ((await wc.executeJavaScript(`Boolean(${expression})`)) === true) return true;
+    await sleep(POLL_MS);
+  }
+  fail(`timed out waiting for ${what}`);
+  return false;
+}
+
+async function shoot(
+  wc: WebContents,
+  dir: string,
+  name: string,
+  fail: (reason: string) => void,
+): Promise<void> {
+  await sleep(SCREEN_SETTLE_MS);
+  const image = await wc.capturePage();
+  if (image.isEmpty()) {
+    fail(`capturePage returned an empty image for ${name}`);
+    return;
+  }
+  const png = image.toPNG();
+  writeFileSync(path.join(dir, name), png);
+  log(
+    `screenshot ${name} (${image.getSize().width}x${image.getSize().height}, ${png.length} bytes)`,
+  );
+}
+
+async function probeFixture(
+  wc: WebContents,
+  fixture: SelftestFixture,
+  fail: (reason: string) => void,
+): Promise<void> {
+  const root = realpathSync(fixture.devRoots[0] ?? '');
+  const merged = worktreePathSpan(root, 'wt-merged');
+  mkdirSync(fixture.screenshotDir, { recursive: true });
+
+  // A fresh scan of the fixture: the self-test's cache may still hold a previous run's roots.
+  await wc.executeJavaScript(`window.cdu.scanStart({ force: true })`);
+  await wc.executeJavaScript(clickNav('Worktrees'));
+  if (!(await waitFor(wc, 'the wt-merged worktree row', merged, fail))) return;
+  const scanDone = `(async () => { const r = await window.cdu.scanCurrent(); return r.ok && !r.value.running; })()`;
+  const deadline = Date.now() + WAIT_STEP_MS;
+  while (Date.now() < deadline && (await wc.executeJavaScript(scanDone)) !== true) {
+    await sleep(POLL_MS);
+  }
+  const rows = (await wc.executeJavaScript(
+    `document.querySelectorAll('tbody span[title]').length`,
+  )) as number;
+  log(`Worktrees screen: wt-merged row present, ${rows} worktree rows`);
+  await shoot(wc, fixture.screenshotDir, 'worktrees.png', fail);
+
+  await wc.executeJavaScript(clickNav('Overview'));
+  if (
+    !(await waitFor(wc, 'sunburst paths', `document.querySelector('svg path[data-arc-id]')`, fail))
+  ) {
+    return;
+  }
+  const paths = (await wc.executeJavaScript(
+    `document.querySelectorAll('svg path[data-arc-id]').length`,
+  )) as number;
+  if (paths > 0) log(`Overview: sunburst has ${paths} paths`);
+  else fail('the sunburst has no paths');
+  await shoot(wc, fixture.screenshotDir, 'overview.png', fail);
+
+  await wc.executeJavaScript(clickNav('Docker'));
+  await shoot(wc, fixture.screenshotDir, 'docker.png', fail);
+
+  // Confirmation sheet, review only: select wt-merged, queue it, open Review and delete.
+  await wc.executeJavaScript(clickNav('Worktrees'));
+  if (!(await waitFor(wc, 'the wt-merged row again', merged, fail))) return;
+  const selected = await wc.executeJavaScript(
+    `(() => { const box = (${merged}).closest('tr')?.querySelector('input[type="checkbox"]');
+       if (!box || box.disabled) return false; box.click(); return true; })()`,
+  );
+  if (selected !== true) return fail('wt-merged cannot be selected');
+  if (
+    !(await waitFor(
+      wc,
+      'the Add to cleanup queue button',
+      `[...document.querySelectorAll('button')].some((b) => b.textContent.trim().startsWith('Add'))`,
+      fail,
+    ))
+  )
+    return;
+  await wc.executeJavaScript(clickButton('Add'));
+  await wc.executeJavaScript(clickNav('Cleanup queue'));
+  if (
+    !(await waitFor(
+      wc,
+      'the Review and delete button',
+      `[...document.querySelectorAll('button')].some((b) => !b.disabled && b.textContent.trim() === 'Review and delete')`,
+      fail,
+    ))
+  )
+    return;
+  await wc.executeJavaScript(clickButton('Review and delete'));
+  const sheetReady = `(() => { const d = document.querySelector('dialog[open]');
+    return d && d.textContent.includes('Total') && [...d.querySelectorAll('button')].some((b) => b.textContent.trim().startsWith('Delete')); })()`;
+  if (!(await waitFor(wc, 'the confirmation sheet', sheetReady, fail))) return;
+  await shoot(wc, fixture.screenshotDir, 'confirm-sheet.png', fail);
+
+  // Close the sheet with Cancel. The Delete button is never pressed.
+  await wc.executeJavaScript(clickButton('Cancel', `document.querySelector('dialog[open]')`));
+  await waitFor(wc, 'the sheet to close', `!document.querySelector('dialog[open]')`, fail);
+
+  const mergedPath = path.join(root, 'wt-merged');
+  if (existsSync(mergedPath)) log('no cleanup ran: wt-merged is still on disk');
+  else fail('wt-merged is gone: the self-test must never run a cleanup');
+}
+
 export function runSelftest({
   app,
   window,
   net,
   scanner,
-  timeoutMs = 20_000,
+  fixture,
+  timeoutMs = fixture === undefined ? 20_000 : FIXTURE_TIMEOUT_MS,
   settleMs = 750,
 }: SelftestDeps): Promise<number> {
   const failures: string[] = [];
@@ -128,6 +285,7 @@ export function runSelftest({
     else log('encoded traversal refused (404)');
 
     if (scanner) await probeScanner(scanner, fail);
+    if (fixture) await probeFixture(wc, fixture, fail);
   };
 
   return Promise.race([checks().then(() => 'done' as const), timeout])

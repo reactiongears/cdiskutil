@@ -48,6 +48,21 @@ if (devOverrides.userDataDir !== undefined) {
   app.setPath('userData', dir);
 }
 
+// The self-test never reads the user's repositories: it runs with an empty home (the scanner also
+// discovers repos from the Claude project logs under HOME) and, without a fixture, scans an empty
+// directory instead of the saved dev roots.
+let selftestRoots: string[] | undefined;
+if (selftest && !app.isPackaged) {
+  const home = join(tmpdir(), 'cdu-selftest-home');
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  process.env['HOME'] = home;
+  if (devOverrides.devRoots === undefined) {
+    const dir = join(tmpdir(), 'cdu-selftest-roots');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    selftestRoots = [dir];
+  }
+}
+
 const rendererUrl = resolveRendererUrl({
   isPackaged: app.isPackaged,
   isDev: import.meta.env.DEV,
@@ -109,7 +124,9 @@ function start(): void {
         getWindow: () => mainWindow,
         utilityDeps,
         entries: UTILITY_ENTRIES,
-        ...(devOverrides.devRoots === undefined ? {} : { devRoots: devOverrides.devRoots }),
+        ...((devOverrides.devRoots ?? selftestRoots) === undefined
+          ? {}
+          : { devRoots: devOverrides.devRoots ?? selftestRoots }),
       });
 
       const win = openMainWindow();
@@ -119,6 +136,15 @@ function start(): void {
           window: win,
           net,
           scanner: { entryPath: UTILITY_ENTRIES.scanner, deps: utilityDeps },
+          // Only with CDU_DEV_ROOTS (dev and smoke builds): drive the app over that fixture.
+          ...(devOverrides.devRoots === undefined
+            ? {}
+            : {
+                fixture: {
+                  devRoots: devOverrides.devRoots,
+                  screenshotDir: join(import.meta.dirname, '../../docs/screenshots'),
+                },
+              }),
         });
         return;
       }
