@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { McpServerConfig, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AgentHostEventSchema,
   ChatToolReplySchema,
@@ -489,10 +489,15 @@ describe('ChatManager', () => {
     expect(manager.start('m2', 'second')).toMatchObject({ ok: false, error: { code: 'BUSY' } });
     expect(manager.abort('nope')).toBe(false);
     release();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(manager.activeMessageId).toBeNull();
+    // Wait for the events, not a fixed delay: a loaded machine can take longer than any sleep.
+    await vi.waitFor(() => {
+      expect(events.filter((e) => e.type === 'done').map((e) => e.messageId)).toEqual(['m1']);
+      expect(manager.activeMessageId).toBeNull();
+    });
     expect(manager.start('m3', 'follow up')).toEqual({ ok: true });
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.waitFor(() => {
+      expect(events.filter((e) => e.type === 'done').map((e) => e.messageId)).toEqual(['m1', 'm3']);
+    });
     expect(prompts[0]).toBe('first question');
     expect(prompts[1]).toContain('first question');
     expect(prompts[1]).toContain('answer');

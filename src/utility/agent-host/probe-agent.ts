@@ -3,10 +3,11 @@
 // with the real SDK and the located claude binary (env = fixed PATH + HOME only).
 // Passes when the init tool list equals the session allowlist and a result message arrives;
 // prints `signed_out` and exits 0 when Claude is not signed in.
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import path from 'node:path';
+import { createScratchDir, removeScratchDir } from '@node/fs/scratch-dir';
 import { ToolLocator } from '@node/tool-locator';
 import { AgentSessions, defaultSessionDeps } from './sessions';
 import { SUMMARY_ALLOWED_TOOLS } from './sdk-options';
@@ -47,7 +48,7 @@ export async function runAgentProbe(io: ProbeIo = { log: (l) => console.log(l) }
     return 1;
   }
 
-  const scratch = await mkdtemp(path.join(tmpdir(), 'cdu-agent-probe-'));
+  const scratch = await createScratchDir();
   const emptyCwd = path.join(scratch, 'empty');
   const worktree = path.join(scratch, 'wt');
   try {
@@ -103,6 +104,6 @@ export async function runAgentProbe(io: ProbeIo = { log: (l) => console.log(l) }
     io.log(`result: ${pass ? 'pass' : 'fail'}`);
     return pass ? 0 : 1;
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    await removeScratchDir(scratch);
   }
 }

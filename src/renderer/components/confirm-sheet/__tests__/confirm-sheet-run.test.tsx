@@ -542,3 +542,24 @@ describe('execute errors', () => {
     },
   );
 });
+
+describe('confirming again in the same sheet instance', () => {
+  it('is not ignored after a previous run finished', async () => {
+    const user = userEvent.setup();
+    const run = manualRun();
+    await openSheet([MERGED_A]);
+    await startRun(user);
+    run.finish([{ itemId: MERGED_A, status: 'removed' }]);
+    await screen.findByRole('heading', { level: 2, name: 'Cleanup finished' });
+    expect(run.execute).toHaveBeenCalledTimes(1);
+
+    // The same sheet instance returns to Review (the plan is unchanged).
+    act(() => {
+      useUiStore.getState().setSheetPhase('review');
+    });
+    await user.click(await screen.findByRole('button', { name: /^Delete \d+ items?$/ }));
+    await waitFor(() => {
+      expect(run.execute).toHaveBeenCalledTimes(2);
+    });
+  });
+});

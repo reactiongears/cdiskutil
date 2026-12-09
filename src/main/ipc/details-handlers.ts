@@ -21,11 +21,12 @@ interface MutableNode {
 }
 
 function toSizeNode(node: MutableNode): SizeNode {
-  const children = [...node.children.values()]
+  const all = [...node.children.values()]
     .map(toSizeNode)
-    .sort((a, b) => b.sizeBytes - a.sizeBytes || (a.name < b.name ? -1 : 1))
-    .slice(0, MAX_CHILDREN);
-  const childSum = children.reduce((sum, child) => sum + child.sizeBytes, 0);
+    .sort((a, b) => b.sizeBytes - a.sizeBytes || (a.name < b.name ? -1 : 1));
+  // The total counts every child; only the displayed list is capped.
+  const childSum = all.reduce((sum, child) => sum + child.sizeBytes, 0);
+  const children = all.slice(0, MAX_CHILDREN);
   const sizeBytes = Math.max(node.own ?? 0, childSum);
   return children.length > 0
     ? { name: node.name, sizeBytes, children }

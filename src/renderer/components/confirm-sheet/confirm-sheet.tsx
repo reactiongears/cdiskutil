@@ -213,11 +213,15 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
         appliedRunId.current = runResult.runId;
         applyCleanupResult(runResult.results);
       }
-      setSheetPhase('result');
-    } else if (runLost) {
-      setSheetPhase('result');
+    } else if (!runLost) {
+      return;
     }
-  }, [phase, runResult, runLost, applyCleanupResult, setSheetPhase]);
+    // The run has left Executing: release the confirm guard and busy state so a later confirm in
+    // this sheet instance (back at Review) is not silently ignored.
+    inFlight.current = false;
+    update({ busy: false });
+    setSheetPhase('result');
+  }, [phase, runResult, runLost, applyCleanupResult, setSheetPhase, update]);
 
   // A retry opens a new plan's Review: land on Cancel, like a freshly opened sheet.
   useEffect(() => {

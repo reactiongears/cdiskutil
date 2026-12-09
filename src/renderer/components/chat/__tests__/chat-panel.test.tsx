@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CleanupPlan } from '@shared/contracts';
+import type { ChatEvent, CleanupPlan } from '@shared/contracts';
 import { ClientProvider, type CduClient } from '../../../ipc/client';
 import { createFakeClient, type FakeClient } from '../../../ipc/fake-client';
 import type { FakeClientOptions } from '../../../ipc/scenarios';
@@ -222,7 +222,25 @@ describe('ChatPanel', () => {
 
   it('disables Send while a reply streams and announces completion politely', async () => {
     const user = userEvent.setup();
-    const client = makeClient({ latencyMs: 15 });
+    // The reply is driven by hand, so "while it streams" is a state the test holds, not a race.
+    const listeners = new Set<(event: ChatEvent) => void>();
+    const emit = (event: ChatEvent): void => {
+      act(() => {
+        for (const listener of listeners) listener(event);
+      });
+    };
+    const client = makeClient(
+      {},
+      {
+        chatSend: () => Promise.resolve({ ok: true as const, value: { messageId: 'm1' } }),
+        onChatEvent: (listener) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      },
+    );
     const { container } = renderWith(client, <ChatPanel />);
 
     const input = await screen.findByRole('textbox', { name: 'Message Claude' });
@@ -233,17 +251,17 @@ describe('ChatPanel', () => {
     const send = screen.getByRole('button', { name: 'Send' });
     expect(send).toBeEnabled();
     await user.click(send);
+    emit({ type: 'message_start', messageId: 'm1' });
+    emit({ type: 'text_delta', messageId: 'm1', text: 'Working on it. ' });
 
     await user.type(input, 'and more');
     expect(send).toBeDisabled();
     expect(liveRegion(container)).toBeEmptyDOMElement();
 
-    await waitFor(
-      () => {
-        expect(liveRegion(container)).toHaveTextContent(/Claude finished replying/);
-      },
-      { timeout: 3000 },
-    );
+    emit({ type: 'done', messageId: 'm1' });
+    await waitFor(() => {
+      expect(liveRegion(container)).toHaveTextContent(/Claude finished replying/);
+    });
     expect(send).toBeEnabled();
   });
 

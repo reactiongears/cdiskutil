@@ -72,14 +72,9 @@ describe('source invariants', () => {
       // fs.rm(...), fsp.rm(...), promises.rm(...), require('fs').rm(...)
       /\.rm\s*\(/,
     );
-    // Pre-existing violation (CDU029) tracked for removal: the probe removes its own mkdtemp
-    // scratch dir and should use src/node/fs/scratch-dir.ts. This list may only shrink.
-    const KNOWN_EXCEPTIONS = ['src/utility/agent-host/probe-agent.ts'];
     const allowed = ['src/main/cleanup/build-dirs.ts', 'src/node/fs/scratch-dir.ts'];
-    expect(hits.filter((f) => !allowed.includes(f) && !KNOWN_EXCEPTIONS.includes(f))).toEqual([]);
+    expect(hits.filter((f) => !allowed.includes(f))).toEqual([]);
     expect(hits).toEqual(expect.arrayContaining(allowed));
-    // A fixed exception must be removed from the list.
-    for (const f of KNOWN_EXCEPTIONS) expect(hits).toContain(f);
   });
 
   it('imports and calls runMutating only from executor.ts', () => {

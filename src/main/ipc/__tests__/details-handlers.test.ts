@@ -192,6 +192,18 @@ describe('worktree:details and docker:details', () => {
     });
     expect(buildSizeTree(worktree('/r/a', { sizeBytes: null }))).toBeNull();
   });
+
+  it('sums every child for an unmeasured folder, not only the 200 displayed', () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({
+      path: `big/d${String(i).padStart(3, '0')}`,
+      sizeBytes: 10,
+    }));
+    const tree = buildSizeTree(worktree('/r/a', { sizeBytes: 100, breakdown: many }));
+    const big = tree?.children?.find((child) => child.name === 'big');
+    expect(big?.children).toHaveLength(200);
+    expect(big?.sizeBytes).toBe(2500);
+    expect(tree?.sizeBytes).toBe(2500);
+  });
 });
 
 describe('settings:get and settings:set', () => {
