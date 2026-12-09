@@ -30,6 +30,11 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/__tests__/**', 'src/**/*.test.{ts,tsx}', 'src/**/index.ts'],
       reporter: ['text-summary', 'html'],
+      // The safety policy gates every deletion: hold it to full branch coverage.
+      thresholds: {
+        'src/lib/safety/**': { branches: 100 },
+        'src/lib/safety/evaluate-safety.ts': { lines: 100 },
+      },
     },
   },
 });
