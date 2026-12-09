@@ -1,0 +1,97 @@
+/* A floating card, not a modal: the previous data stays visible and usable beneath it. */
+.overlay {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 16px 18px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 50%);
+  transform: translateX(-50%);
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.phase {
+  color: var(--color-muted);
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.count {
+  display: flex;
+  gap: 6px;
+}
+
+.count dt {
+  color: var(--color-muted);
+}
+
+.count dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.path {
+  min-height: 20px;
+  color: var(--color-text-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.button {
+  min-height: 36px;
+  padding: 6px 14px;
+  color: var(--color-text);
+  font-weight: 500;
+  background: var(--color-border);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.button:disabled {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.ghost {
+  background: transparent;
+}
+
+.cancelled {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  z-index: 40;
+  width: min(560px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}

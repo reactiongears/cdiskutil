@@ -1,0 +1,42 @@
+/* Design tokens (spec palette, from docs/mockups/Main.dc.html). Static CSS only: the CSP forbids inline styles. */
+:root {
+  color-scheme: dark;
+
+  --color-bg: #16171c;
+  --color-panel: #1b1c22;
+  --color-sidebar: #191a20;
+  --color-raised: #24262e;
+  --color-nav-active: #262833;
+  --color-border: #2a2c34;
+  --color-border-strong: #3a3d47;
+
+  --color-text: #e6e7eb;
+  --color-text-strong: #ffffff;
+  --color-text-soft: #c9cbd3;
+  --color-muted: #9a9da8;
+
+  --color-accent: #e8956f;
+  --color-accent-ink: #1b1c22;
+  --color-link: #8fb3ff;
+  --color-focus: #8fb3ff;
+
+  --color-ok: #5fd39c;
+  --color-warn: #f0b65a;
+  --color-warn-bg: #3a2a16;
+  --color-warn-border: #5a4122;
+  --color-danger: #f29a9a;
+  --color-danger-bg: #3a1f22;
+  --color-danger-border: #5c2f34;
+  --color-info-bg: #1f2536;
+  --color-info-border: #34406a;
+
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --sidebar-width: 220px;
+  --chat-width: 360px;
+}

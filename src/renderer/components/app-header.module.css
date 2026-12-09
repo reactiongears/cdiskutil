@@ -1,0 +1,75 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 24px;
+  background: var(--color-panel);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.section {
+  color: var(--color-muted);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.freshness {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  background: var(--color-ok);
+  border-radius: 50%;
+}
+
+.dotStale {
+  background: var(--color-warn);
+}
+
+.dotIdle {
+  background: var(--color-muted);
+}
+
+.badge {
+  padding: 2px 10px;
+  color: var(--color-warn);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-warn-bg);
+  border: 1px solid var(--color-warn-border);
+  border-radius: 10px;
+}
+
+.rescan {
+  min-height: 36px;
+  padding: 8px 14px;
+  color: var(--color-text);
+  font-weight: 500;
+  background: var(--color-border);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.rescan:disabled {
+  color: var(--color-muted);
+  cursor: default;
+}

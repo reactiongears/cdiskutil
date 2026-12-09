@@ -3,7 +3,8 @@ import type { ExecResult, ItemId, ScanResult } from '@shared/contracts';
 
 // No hover state lives in any store: hover is a ref plus a CSS class (spec 3.6).
 
-export type Route = 'welcome' | 'main' | 'worktrees' | 'docker';
+/** 'main' is the Overview screen. */
+export type Route = 'welcome' | 'main' | 'worktrees' | 'docker' | 'queue' | 'settings';
 export type TableId = 'worktrees' | 'docker';
 
 /** Snapshot of a queued item, so the queue renders even after a rescan drops the row. */

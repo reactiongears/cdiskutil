@@ -1,0 +1,31 @@
+.panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.note {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.body {
+  flex: 1 1 auto;
+  padding: 18px;
+  color: var(--color-muted);
+}

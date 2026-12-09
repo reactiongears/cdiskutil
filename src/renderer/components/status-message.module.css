@@ -1,0 +1,106 @@
+.root {
+  display: flex;
+  gap: 12px;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+/* Empty and error states fill their screen region; a banner is a slim strip. */
+.empty,
+.error {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 24px;
+  background: var(--color-panel);
+}
+
+.error {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+
+.banner {
+  align-items: center;
+  padding: 10px 14px;
+}
+
+.toneInfo {
+  background: var(--color-info-bg);
+  border-color: var(--color-info-border);
+}
+
+.toneWarn {
+  background: var(--color-warn-bg);
+  border-color: var(--color-warn-border);
+}
+
+.toneError {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+
+.text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.description {
+  color: var(--color-text-soft);
+}
+
+.details {
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.detailList {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action {
+  min-height: 36px;
+  padding: 6px 14px;
+  color: var(--color-text);
+  font-weight: 500;
+  background: var(--color-border);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.actionPrimary {
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.dismiss {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--color-text-soft);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
