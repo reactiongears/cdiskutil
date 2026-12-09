@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cdiskutil overview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#16171C}
+a{color:#8FB3FF}a:hover{color:#B7CEFF}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #16171C; color: #E6E7EB; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 14px 24px 14px 92px; border-bottom: 1px solid #2A2C34; background: #1B1C22">
+    <div style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5FD39C" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v9l6.5 6.5"></path></svg>
+      cdiskutil
+    </div>
+    <div style="color: #9A9DA8">Overview</div>
+    <div style="flex: 1 1 auto"></div>
+    <div style="display: flex; align-items: center; gap: 8px; color: #9A9DA8; font-size: 13px">
+      <span style="width: 8px; height: 8px; border-radius: 50%; background: #5FD39C"></span>
+      Scanned 3 h ago · cached for 21 h more
+    </div>
+    <button style="background: #2A2C34; color: #E6E7EB; border: 1px solid #3A3D47; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500; min-height: 36px; cursor: pointer">Rescan now</button>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1 1 auto">
+
+    <nav aria-label="Sections" style="flex: 1 1 200px; max-width: 220px; padding: 20px 12px; border-right: 1px solid #2A2C34; display: flex; flex-direction: column; gap: 4px; background: #191A20">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #262833; color: #FFFFFF; text-decoration: none; font-weight: 500; min-height: 24px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v9h9"></path></svg>Overview</a>
+      <a href="Worktrees.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #C9CBD3; text-decoration: none; min-height: 24px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="5" r="2"></circle><circle cx="6" cy="19" r="2"></circle><circle cx="18" cy="8" r="2"></circle><path d="M6 7v10M18 10c0 4-6 3-12 7"></path></svg>Worktrees<span style="margin-left: auto; color: #9A9DA8; font-size: 12px">14</span></a>
+      <a href="Docker.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #C9CBD3; text-decoration: none; min-height: 24px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="10" width="18" height="9" rx="2"></rect><path d="M7 10V6h4v4M11 10V6h4v4"></path></svg>Docker<span style="margin-left: auto; color: #9A9DA8; font-size: 12px">38</span></a>
+      <a href="Confirm.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #C9CBD3; text-decoration: none; min-height: 24px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>Cleanup queue<span style="margin-left: auto; background: #3A2A16; color: #F0B65A; font-size: 12px; padding: 1px 7px; border-radius: 10px">5</span></a>
+      <div style="flex: 1 1 auto; min-height: 24px"></div>
+      <div style="padding: 14px; border-radius: 10px; background: #1F2027; border: 1px solid #2A2C34; display: flex; flex-direction: column; gap: 8px">
+        <div style="font-weight: 600">Macintosh HD</div>
+        <div style="height: 8px; border-radius: 4px; background: #2F313B; overflow: hidden; display: flex">
+          <div style="width: 72%; background: #6B6F7D"></div>
+          <div style="width: 20%; background: #E8A33D"></div>
+        </div>
+        <div style="font-size: 12px; color: #9A9DA8; line-height: 1.5">925.8 GB · 68.9 GB free<br>Claude clutter is 20% of the disk</div>
+      </div>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">186.4 GB of Claude clutter</h1>
+        <p style="margin: 0; color: #9A9DA8; font-size: 15px">112.3 GB in 14 git worktrees across 9 repos · 74.1 GB in Docker images, cache and volumes</p>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: center">
+        <div style="flex: 1 1 380px; max-width: 480px; position: relative">
+          <svg viewBox="40 40 520 520" style="width: 100%; height: auto; display: block" role="img" aria-label="Radial chart of clutter: worktrees 112.3 GB, Docker 74.1 GB; each outer ring is one folder level deeper">
+<path d="M301 192A108 108 0 1 1 236 387L262 351A64 64 0 1 0 300 236Z" fill="hsl(240 70% 52%)"></path>
+<path d="M301 148A152 152 0 0 1 449 272L409 279A111 111 0 0 0 300 189Z" fill="hsl(183 88% 58%)"></path>
+<path d="M301 110A190 190 0 0 1 410 145L390 174A155 155 0 0 0 301 145Z" fill="hsl(165 88% 64%)"></path>
+<path d="M301 82A218 218 0 0 1 351 88L345 112A193 193 0 0 0 301 107Z" fill="hsl(156 88% 68%)"></path>
+<path d="M353 88A218 218 0 0 1 383 98L373 122A193 193 0 0 0 347 113Z" fill="hsl(165 88% 68%)"></path>
+<path d="M384 99A218 218 0 0 1 397 105L386 127A193 193 0 0 0 375 122Z" fill="hsl(170 88% 68%)"></path>
+<path d="M391 82A236 236 0 0 1 396 84L390 98A221 221 0 0 0 386 96Z" fill="hsl(169 88% 72%)"></path>
+<path d="M398 85A236 236 0 0 1 400 86L394 100A221 221 0 0 0 391 99Z" fill="hsl(171 88% 72%)"></path>
+<path d="M398 105A218 218 0 0 1 406 110L394 131A193 193 0 0 0 387 128Z" fill="hsl(173 88% 68%)"></path>
+<path d="M406 89A236 236 0 0 1 409 90L402 104A221 221 0 0 0 399 103Z" fill="hsl(173 88% 72%)"></path>
+<path d="M410 91A236 236 0 0 1 412 92L405 106A221 221 0 0 0 403 104Z" fill="hsl(173 88% 72%)"></path>
+<path d="M411 146A190 190 0 0 1 462 201L432 219A155 155 0 0 0 391 174Z" fill="hsl(189 88% 64%)"></path>
+<path d="M427 123A218 218 0 0 1 467 160L448 176A193 193 0 0 0 413 143Z" fill="hsl(186 88% 68%)"></path>
+<path d="M438 108A236 236 0 0 1 472 138L461 148A221 221 0 0 0 429 121Z" fill="hsl(184 88% 72%)"></path>
+<path d="M445 98A249 249 0 0 1 461 110L455 118A239 239 0 0 0 440 106Z" fill="hsl(182 88% 74%)"></path>
+<path d="M463 111A249 249 0 0 1 468 116L461 124A239 239 0 0 0 456 119Z" fill="hsl(185 88% 74%)"></path>
+<path d="M469 118A249 249 0 0 1 473 121L466 128A239 239 0 0 0 463 125Z" fill="hsl(186 88% 74%)"></path>
+<path d="M473 139A236 236 0 0 1 474 140L463 151A221 221 0 0 0 462 150Z" fill="hsl(189 88% 72%)"></path>
+<path d="M468 161A218 218 0 0 1 480 177L459 191A193 193 0 0 0 448 177Z" fill="hsl(194 88% 68%)"></path>
+<path d="M463 203A190 190 0 0 1 480 239L447 250A155 155 0 0 0 433 220Z" fill="hsl(204 88% 64%)"></path>
+<path d="M487 188A218 218 0 0 1 492 198L470 209A193 193 0 0 0 466 201Z" fill="hsl(200 88% 68%)"></path>
+<path d="M493 199A218 218 0 0 1 498 209L475 219A193 193 0 0 0 471 211Z" fill="hsl(203 88% 68%)"></path>
+<path d="M509 191A236 236 0 0 1 511 194L497 200A221 221 0 0 0 496 198Z" fill="hsl(202 88% 72%)"></path>
+<path d="M499 210A218 218 0 0 1 502 217L479 227A193 193 0 0 0 476 221Z" fill="hsl(206 88% 68%)"></path>
+<path d="M515 203A236 236 0 0 1 517 207L503 213A221 221 0 0 0 501 209Z" fill="hsl(205 88% 72%)"></path>
+<path d="M517 208A236 236 0 0 1 518 210L504 215A221 221 0 0 0 504 214Z" fill="hsl(206 88% 72%)"></path>
+<path d="M502 219A218 218 0 0 1 505 226L481 234A193 193 0 0 0 479 228Z" fill="hsl(208 88% 68%)"></path>
+<path d="M480 240A190 190 0 0 1 487 265L452 271A155 155 0 0 0 447 251Z" fill="hsl(213 88% 64%)"></path>
+<path d="M507 231A218 218 0 0 1 511 246L487 252A193 193 0 0 0 483 239Z" fill="hsl(211 88% 68%)"></path>
+<path d="M524 226A236 236 0 0 1 527 234L512 238A221 221 0 0 0 510 230Z" fill="hsl(211 88% 72%)"></path>
+<path d="M536 222A249 249 0 0 1 537 224L528 227A239 239 0 0 0 527 225Z" fill="hsl(210 88% 74%)"></path>
+<path d="M527 236A236 236 0 0 1 528 240L514 243A221 221 0 0 0 513 240Z" fill="hsl(212 88% 72%)"></path>
+<path d="M511 247A218 218 0 0 1 513 252L488 258A193 193 0 0 0 487 253Z" fill="hsl(214 88% 68%)"></path>
+<path d="M450 273A152 152 0 0 1 388 424L364 391A111 111 0 0 0 409 280Z" fill="hsl(244 88% 58%)"></path>
+<path d="M487 266A190 190 0 0 1 482 354L449 344A155 155 0 0 0 453 273Z" fill="hsl(228 88% 64%)"></path>
+<path d="M515 261A218 218 0 0 1 518 297L493 297A193 193 0 0 0 490 266Z" fill="hsl(220 88% 68%)"></path>
+<path d="M518 298A218 218 0 0 1 516 327L491 324A193 193 0 0 0 493 298Z" fill="hsl(228 88% 68%)"></path>
+<path d="M536 298A236 236 0 0 1 536 312L521 312A221 221 0 0 0 521 298Z" fill="hsl(226 88% 72%)"></path>
+<path d="M549 298A249 249 0 0 1 549 305L539 304A239 239 0 0 0 539 298Z" fill="hsl(225 88% 74%)"></path>
+<path d="M549 306A249 249 0 0 1 549 309L539 309A239 239 0 0 0 539 306Z" fill="hsl(226 88% 74%)"></path>
+<path d="M536 314A236 236 0 0 1 535 324L520 323A221 221 0 0 0 521 313Z" fill="hsl(229 88% 72%)"></path>
+<path d="M516 329A218 218 0 0 1 511 357L486 350A193 193 0 0 0 491 326Z" fill="hsl(234 88% 68%)"></path>
+<path d="M534 331A236 236 0 0 1 531 349L516 346A221 221 0 0 0 519 329Z" fill="hsl(233 88% 72%)"></path>
+<path d="M531 351A236 236 0 0 1 530 355L515 351A221 221 0 0 0 516 347Z" fill="hsl(236 88% 72%)"></path>
+<path d="M529 356A236 236 0 0 1 529 358L514 355A221 221 0 0 0 515 353Z" fill="hsl(237 88% 72%)"></path>
+<path d="M482 355A190 190 0 0 1 456 409L427 389A155 155 0 0 0 448 345Z" fill="hsl(247 88% 64%)"></path>
+<path d="M509 363A218 218 0 0 1 496 395L474 384A193 193 0 0 0 485 356Z" fill="hsl(243 88% 68%)"></path>
+<path d="M526 368A236 236 0 0 1 522 380L508 375A221 221 0 0 0 512 364Z" fill="hsl(240 88% 72%)"></path>
+<path d="M522 381A236 236 0 0 1 519 387L505 381A221 221 0 0 0 507 376Z" fill="hsl(242 88% 72%)"></path>
+<path d="M519 388A236 236 0 0 1 518 391L504 385A221 221 0 0 0 505 383Z" fill="hsl(244 88% 72%)"></path>
+<path d="M517 393A236 236 0 0 1 516 395L502 389A221 221 0 0 0 503 387Z" fill="hsl(244 88% 72%)"></path>
+<path d="M496 396A218 218 0 0 1 490 406L468 394A193 193 0 0 0 473 385Z" fill="hsl(248 88% 68%)"></path>
+<path d="M512 404A236 236 0 0 1 511 406L498 399A221 221 0 0 0 498 398Z" fill="hsl(247 88% 72%)"></path>
+<path d="M490 408A218 218 0 0 1 485 415L464 402A193 193 0 0 0 468 395Z" fill="hsl(251 88% 68%)"></path>
+<path d="M505 417A236 236 0 0 1 504 418L491 411A221 221 0 0 0 492 409Z" fill="hsl(250 88% 72%)"></path>
+<path d="M503 420A236 236 0 0 1 503 421L490 413A221 221 0 0 0 490 412Z" fill="hsl(251 88% 72%)"></path>
+<path d="M455 410A190 190 0 0 1 410 455L390 426A155 155 0 0 0 426 390Z" fill="hsl(263 88% 64%)"></path>
+<path d="M387 425A152 152 0 0 1 299 452L299 411A111 111 0 0 0 364 391Z" fill="hsl(286 88% 58%)"></path>
+<path d="M409 456A190 190 0 0 1 345 485L336 451A155 155 0 0 0 389 427Z" fill="hsl(280 88% 64%)"></path>
+<path d="M425 479A218 218 0 0 1 402 493L390 471A193 193 0 0 0 411 458Z" fill="hsl(274 88% 68%)"></path>
+<path d="M435 493A236 236 0 0 1 430 497L422 484A221 221 0 0 0 427 481Z" fill="hsl(272 88% 72%)"></path>
+<path d="M429 498A236 236 0 0 1 425 500L417 487A221 221 0 0 0 421 485Z" fill="hsl(273 88% 72%)"></path>
+<path d="M424 501A236 236 0 0 1 421 503L413 490A221 221 0 0 0 416 488Z" fill="hsl(274 88% 72%)"></path>
+<path d="M419 504A236 236 0 0 1 416 505L409 492A221 221 0 0 0 412 491Z" fill="hsl(275 88% 72%)"></path>
+<path d="M400 494A218 218 0 0 1 376 504L367 481A193 193 0 0 0 389 471Z" fill="hsl(280 88% 68%)"></path>
+<path d="M375 505A218 218 0 0 1 369 507L362 483A193 193 0 0 0 366 481Z" fill="hsl(284 88% 68%)"></path>
+<path d="M343 485A190 190 0 0 1 298 490L299 455A155 155 0 0 0 335 451Z" fill="hsl(295 88% 64%)"></path>
+<path d="M350 512A218 218 0 0 1 333 515L330 491A193 193 0 0 0 344 488Z" fill="hsl(291 88% 68%)"></path>
+<path d="M354 530A236 236 0 0 1 347 531L344 517A221 221 0 0 0 350 515Z" fill="hsl(290 88% 72%)"></path>
+<path d="M357 542A249 249 0 0 1 354 543L352 533A239 239 0 0 0 354 533Z" fill="hsl(289 88% 74%)"></path>
+<path d="M353 543A249 249 0 0 1 351 544L349 534A239 239 0 0 0 351 534Z" fill="hsl(290 88% 74%)"></path>
+<path d="M345 532A236 236 0 0 1 341 532L338 518A221 221 0 0 0 342 517Z" fill="hsl(291 88% 72%)"></path>
+<path d="M332 516A218 218 0 0 1 317 517L315 492A193 193 0 0 0 328 491Z" fill="hsl(295 88% 68%)"></path>
+<path d="M334 533A236 236 0 0 1 328 534L327 519A221 221 0 0 0 332 519Z" fill="hsl(294 88% 72%)"></path>
+<path d="M327 534A236 236 0 0 1 324 535L322 520A221 221 0 0 0 325 520Z" fill="hsl(295 88% 72%)"></path>
+<path d="M322 535A236 236 0 0 1 320 535L319 520A221 221 0 0 0 320 520Z" fill="hsl(296 88% 72%)"></path>
+<path d="M315 517A218 218 0 0 1 313 518L311 493A193 193 0 0 0 313 493Z" fill="hsl(297 88% 68%)"></path>
+<path d="M297 452A152 152 0 0 1 209 422L234 389A111 111 0 0 0 298 411Z" fill="hsl(316 88% 58%)"></path>
+<path d="M297 490A190 190 0 0 1 259 486L267 451A155 155 0 0 0 297 455Z" fill="hsl(306 88% 64%)"></path>
+<path d="M296 518A218 218 0 0 1 278 517L281 492A193 193 0 0 0 297 493Z" fill="hsl(303 88% 68%)"></path>
+<path d="M296 536A236 236 0 0 1 289 536L289 521A221 221 0 0 0 296 521Z" fill="hsl(302 88% 72%)"></path>
+<path d="M287 536A236 236 0 0 1 285 536L286 521A221 221 0 0 0 288 521Z" fill="hsl(303 88% 72%)"></path>
+<path d="M283 535A236 236 0 0 1 281 535L282 520A221 221 0 0 0 284 520Z" fill="hsl(304 88% 72%)"></path>
+<path d="M277 517A218 218 0 0 1 263 515L267 490A193 193 0 0 0 279 492Z" fill="hsl(307 88% 68%)"></path>
+<path d="M258 485A190 190 0 0 1 229 476L242 444A155 155 0 0 0 266 451Z" fill="hsl(314 88% 64%)"></path>
+<path d="M252 513A218 218 0 0 1 227 505L235 482A193 193 0 0 0 257 488Z" fill="hsl(313 88% 68%)"></path>
+<path d="M248 530A236 236 0 0 1 241 528L244 514A221 221 0 0 0 251 516Z" fill="hsl(311 88% 72%)"></path>
+<path d="M245 543A249 249 0 0 1 243 542L245 533A239 239 0 0 0 247 533Z" fill="hsl(311 88% 74%)"></path>
+<path d="M241 542A249 249 0 0 1 239 541L242 532A239 239 0 0 0 244 532Z" fill="hsl(312 88% 74%)"></path>
+<path d="M239 528A236 236 0 0 1 233 526L237 512A221 221 0 0 0 243 513Z" fill="hsl(313 88% 72%)"></path>
+<path d="M231 526A236 236 0 0 1 227 524L232 510A221 221 0 0 0 236 511Z" fill="hsl(315 88% 72%)"></path>
+<path d="M227 538A249 249 0 0 1 224 537L227 528A239 239 0 0 0 230 529Z" fill="hsl(314 88% 74%)"></path>
+<path d="M226 505A218 218 0 0 1 223 504L232 481A193 193 0 0 0 234 481Z" fill="hsl(317 88% 68%)"></path>
+<path d="M227 476A190 190 0 0 1 204 464L221 434A155 155 0 0 0 241 443Z" fill="hsl(322 88% 64%)"></path>
+<path d="M217 502A218 218 0 0 1 209 498L220 475A193 193 0 0 0 226 478Z" fill="hsl(320 88% 68%)"></path>
+<path d="M208 498A218 218 0 0 1 201 494L212 472A193 193 0 0 0 218 475Z" fill="hsl(322 88% 68%)"></path>
+<path d="M199 493A218 218 0 0 1 194 491L207 469A193 193 0 0 0 211 471Z" fill="hsl(324 88% 68%)"></path>
+<path d="M191 509A236 236 0 0 1 188 508L195 495A221 221 0 0 0 198 496Z" fill="hsl(323 88% 72%)"></path>
+<path d="M202 463A190 190 0 0 1 187 452L207 424A155 155 0 0 0 220 433Z" fill="hsl(328 88% 64%)"></path>
+<path d="M188 487A218 218 0 0 1 183 484L196 463A193 193 0 0 0 201 466Z" fill="hsl(326 88% 68%)"></path>
+<path d="M181 483A218 218 0 0 1 178 481L192 460A193 193 0 0 0 195 462Z" fill="hsl(328 88% 68%)"></path>
+<path d="M172 498A236 236 0 0 1 170 497L179 485A221 221 0 0 0 180 485Z" fill="hsl(328 88% 72%)"></path>
+<path d="M177 480A218 218 0 0 1 174 478L188 457A193 193 0 0 0 191 459Z" fill="hsl(329 88% 68%)"></path>
+<path d="M235 386A108 108 0 0 1 299 192L300 236A64 64 0 0 0 261 351Z" fill="hsl(30 70% 52%)"></path>
+<path d="M208 421A152 152 0 0 1 149 280L190 286A111 111 0 0 0 233 389Z" fill="hsl(356 88% 58%)"></path>
+<path d="M185 452A190 190 0 0 1 133 390L164 374A155 155 0 0 0 206 424Z" fill="hsl(341 88% 64%)"></path>
+<path d="M169 474A218 218 0 0 1 135 443L154 426A193 193 0 0 0 184 454Z" fill="hsl(336 88% 68%)"></path>
+<path d="M134 441A218 218 0 0 1 118 421L139 407A193 193 0 0 0 153 425Z" fill="hsl(344 88% 68%)"></path>
+<path d="M120 453A236 236 0 0 1 113 444L125 435A221 221 0 0 0 132 443Z" fill="hsl(342 88% 72%)"></path>
+<path d="M112 443A236 236 0 0 1 108 437L120 428A221 221 0 0 0 124 434Z" fill="hsl(345 88% 72%)"></path>
+<path d="M132 389A190 190 0 0 1 114 338L148 331A155 155 0 0 0 163 373Z" fill="hsl(359 88% 64%)"></path>
+<path d="M108 402A218 218 0 0 1 92 367L116 359A193 193 0 0 0 130 391Z" fill="hsl(356 88% 68%)"></path>
+<path d="M92 365A218 218 0 0 1 88 352L113 346A193 193 0 0 0 116 358Z" fill="hsl(2 88% 68%)"></path>
+<path d="M75 371A236 236 0 0 1 73 366L88 362A221 221 0 0 0 89 366Z" fill="hsl(1 88% 72%)"></path>
+<path d="M62 374A249 249 0 0 1 62 373L71 370A239 239 0 0 0 72 371Z" fill="hsl(1 88% 74%)"></path>
+<path d="M73 365A236 236 0 0 1 73 363L87 359A221 221 0 0 0 87 360Z" fill="hsl(2 88% 72%)"></path>
+<path d="M113 336A190 190 0 0 1 110 299L145 299A155 155 0 0 0 148 330Z" fill="hsl(11 88% 64%)"></path>
+<path d="M86 342A218 218 0 0 1 82 312L107 311A193 193 0 0 0 111 337Z" fill="hsl(9 88% 68%)"></path>
+<path d="M68 345A236 236 0 0 1 67 337L82 335A221 221 0 0 0 83 342Z" fill="hsl(7 88% 72%)"></path>
+<path d="M67 336A236 236 0 0 1 66 329L81 327A221 221 0 0 0 82 333Z" fill="hsl(8 88% 72%)"></path>
+<path d="M66 327A236 236 0 0 1 65 321L80 320A221 221 0 0 0 80 325Z" fill="hsl(10 88% 72%)"></path>
+<path d="M82 311A218 218 0 0 1 82 309L107 308A193 193 0 0 0 107 309Z" fill="hsl(13 88% 68%)"></path>
+<path d="M110 297A190 190 0 0 1 112 275L146 280A155 155 0 0 0 145 298Z" fill="hsl(18 88% 64%)"></path>
+<path d="M82 297A218 218 0 0 1 83 285L107 286A193 193 0 0 0 107 297Z" fill="hsl(17 88% 68%)"></path>
+<path d="M64 297A236 236 0 0 1 64 294L79 294A221 221 0 0 0 79 297Z" fill="hsl(16 88% 72%)"></path>
+<path d="M64 292A236 236 0 0 1 64 289L79 290A221 221 0 0 0 79 293Z" fill="hsl(17 88% 72%)"></path>
+<path d="M64 288A236 236 0 0 1 64 286L79 287A221 221 0 0 0 79 288Z" fill="hsl(18 88% 72%)"></path>
+<path d="M83 283A218 218 0 0 1 83 278L108 280A193 193 0 0 0 108 285Z" fill="hsl(19 88% 68%)"></path>
+<path d="M65 282A236 236 0 0 1 65 280L80 281A221 221 0 0 0 80 283Z" fill="hsl(19 88% 72%)"></path>
+<path d="M83 276A218 218 0 0 1 84 273L108 276A193 193 0 0 0 108 279Z" fill="hsl(21 88% 68%)"></path>
+<path d="M149 279A152 152 0 0 1 205 181L231 213A111 111 0 0 0 190 285Z" fill="hsl(40 88% 58%)"></path>
+<path d="M112 274A190 190 0 0 1 144 191L173 211A155 155 0 0 0 146 279Z" fill="hsl(33 88% 64%)"></path>
+<path d="M84 270A218 218 0 0 1 91 239L115 246A193 193 0 0 0 109 273Z" fill="hsl(25 88% 68%)"></path>
+<path d="M66 267A236 236 0 0 1 68 255L83 258A221 221 0 0 0 81 270Z" fill="hsl(23 88% 72%)"></path>
+<path d="M53 266A249 249 0 0 1 54 262L64 263A239 239 0 0 0 63 267Z" fill="hsl(22 88% 74%)"></path>
+<path d="M54 260A249 249 0 0 1 55 256L65 258A239 239 0 0 0 64 262Z" fill="hsl(23 88% 74%)"></path>
+<path d="M69 254A236 236 0 0 1 70 249L84 252A221 221 0 0 0 83 257Z" fill="hsl(25 88% 72%)"></path>
+<path d="M70 247A236 236 0 0 1 71 243L86 247A221 221 0 0 0 85 250Z" fill="hsl(26 88% 72%)"></path>
+<path d="M91 237A218 218 0 0 1 101 210L124 221A193 193 0 0 0 115 245Z" fill="hsl(32 88% 68%)"></path>
+<path d="M102 209A218 218 0 0 1 111 192L132 204A193 193 0 0 0 125 219Z" fill="hsl(38 88% 68%)"></path>
+<path d="M112 190A218 218 0 0 1 119 178L140 192A193 193 0 0 0 133 203Z" fill="hsl(42 88% 68%)"></path>
+<path d="M96 181A236 236 0 0 1 100 175L113 183A221 221 0 0 0 109 189Z" fill="hsl(41 88% 72%)"></path>
+<path d="M85 175A249 249 0 0 1 86 172L95 177A239 239 0 0 0 93 180Z" fill="hsl(40 88% 74%)"></path>
+<path d="M101 173A236 236 0 0 1 102 171L115 179A221 221 0 0 0 113 182Z" fill="hsl(42 88% 72%)"></path>
+<path d="M145 190A190 190 0 0 1 182 151L204 179A155 155 0 0 0 174 210Z" fill="hsl(51 88% 64%)"></path>
+<path d="M122 174A218 218 0 0 1 151 141L168 159A193 193 0 0 0 143 188Z" fill="hsl(49 88% 68%)"></path>
+<path d="M152 140A218 218 0 0 1 154 138L170 157A193 193 0 0 0 169 158Z" fill="hsl(55 88% 68%)"></path>
+<path d="M206 180A152 152 0 0 1 276 150L282 190A111 111 0 0 0 232 213Z" fill="hsl(70 88% 58%)"></path>
+<path d="M183 150A190 190 0 0 1 234 122L246 155A155 155 0 0 0 205 178Z" fill="hsl(66 88% 64%)"></path>
+<path d="M166 128A218 218 0 0 1 190 112L203 133A193 193 0 0 0 181 148Z" fill="hsl(62 88% 68%)"></path>
+<path d="M155 114A236 236 0 0 1 163 108L172 120A221 221 0 0 0 164 126Z" fill="hsl(59 88% 72%)"></path>
+<path d="M164 107A236 236 0 0 1 171 102L179 115A221 221 0 0 0 173 119Z" fill="hsl(62 88% 72%)"></path>
+<path d="M173 101A236 236 0 0 1 179 97L187 110A221 221 0 0 0 181 114Z" fill="hsl(64 88% 72%)"></path>
+<path d="M166 90A249 249 0 0 1 168 89L173 98A239 239 0 0 0 171 99Z" fill="hsl(63 88% 74%)"></path>
+<path d="M191 111A218 218 0 0 1 212 100L223 123A193 193 0 0 0 204 133Z" fill="hsl(68 88% 68%)"></path>
+<path d="M182 95A236 236 0 0 1 188 92L196 105A221 221 0 0 0 190 108Z" fill="hsl(66 88% 72%)"></path>
+<path d="M176 84A249 249 0 0 1 179 83L184 91A239 239 0 0 0 181 93Z" fill="hsl(65 88% 74%)"></path>
+<path d="M190 91A236 236 0 0 1 196 88L202 102A221 221 0 0 0 197 105Z" fill="hsl(67 88% 72%)"></path>
+<path d="M184 80A249 249 0 0 1 187 78L191 87A239 239 0 0 0 188 89Z" fill="hsl(67 88% 74%)"></path>
+<path d="M197 88A236 236 0 0 1 200 86L206 100A221 221 0 0 0 204 101Z" fill="hsl(69 88% 72%)"></path>
+<path d="M235 121A190 190 0 0 1 258 115L266 149A155 155 0 0 0 247 154Z" fill="hsl(76 88% 64%)"></path>
+<path d="M226 95A218 218 0 0 1 238 91L245 115A193 193 0 0 0 234 119Z" fill="hsl(75 88% 68%)"></path>
+<path d="M220 78A236 236 0 0 1 230 75L234 89A221 221 0 0 0 225 92Z" fill="hsl(74 88% 72%)"></path>
+<path d="M215 66A249 249 0 0 1 224 63L227 72A239 239 0 0 0 219 75Z" fill="hsl(74 88% 74%)"></path>
+<path d="M239 91A218 218 0 0 1 241 90L248 114A193 193 0 0 0 246 115Z" fill="hsl(77 88% 68%)"></path>
+<path d="M243 90A218 218 0 0 1 245 89L251 113A193 193 0 0 0 249 114Z" fill="hsl(78 88% 68%)"></path>
+<path d="M259 114A190 190 0 0 1 270 112L275 147A155 155 0 0 0 267 149Z" fill="hsl(81 88% 64%)"></path>
+<path d="M253 87A218 218 0 0 1 259 86L264 110A193 193 0 0 0 259 111Z" fill="hsl(80 88% 68%)"></path>
+<path d="M261 86A218 218 0 0 1 263 85L267 110A193 193 0 0 0 265 110Z" fill="hsl(82 88% 68%)"></path>
+<path d="M277 150A152 152 0 0 1 299 148L300 189A111 111 0 0 0 283 190Z" fill="hsl(86 88% 58%)"></path>
+<path d="M271 112A190 190 0 0 1 288 110L290 145A155 155 0 0 0 277 147Z" fill="hsl(85 88% 64%)"></path>
+<path d="M267 84A218 218 0 0 1 276 83L278 108A193 193 0 0 0 271 109Z" fill="hsl(84 88% 68%)"></path>
+<path d="M264 67A236 236 0 0 1 266 66L268 81A221 221 0 0 0 267 82Z" fill="hsl(83 88% 72%)"></path>
+<path d="M277 83A218 218 0 0 1 282 83L284 108A193 193 0 0 0 280 108Z" fill="hsl(85 88% 68%)"></path>
+<path d="M289 110A190 190 0 0 1 299 110L299 145A155 155 0 0 0 291 145Z" fill="hsl(89 88% 64%)"></path>
+<path d="M288 82A218 218 0 0 1 293 82L294 107A193 193 0 0 0 289 107Z" fill="hsl(88 88% 68%)"></path>
+<defs>
+<radialGradient id="ringShade" gradientUnits="userSpaceOnUse" cx="300" cy="300" r="249">
+<stop offset="0.257" stop-color="#8E90A0"></stop><stop offset="0.434" stop-color="#FFFFFF"></stop>
+<stop offset="0.446" stop-color="#8E90A0"></stop><stop offset="0.610" stop-color="#FFFFFF"></stop>
+<stop offset="0.622" stop-color="#8E90A0"></stop><stop offset="0.763" stop-color="#FFFFFF"></stop>
+<stop offset="0.775" stop-color="#9A9CAA"></stop><stop offset="0.876" stop-color="#FFFFFF"></stop>
+<stop offset="0.888" stop-color="#A6A8B4"></stop><stop offset="0.948" stop-color="#FFFFFF"></stop>
+<stop offset="0.960" stop-color="#B2B4BE"></stop><stop offset="1" stop-color="#FFFFFF"></stop>
+</radialGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"></stop><stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"></stop>
+</linearGradient>
+</defs>
+<circle cx="300" cy="300" r="250" fill="url(#ringShade)" style="mix-blend-mode: multiply"></circle>
+<circle cx="300" cy="300" r="250" fill="url(#sheen)" style="mix-blend-mode: soft-light"></circle>
+<circle cx="300" cy="300" r="61" fill="#16171C"></circle>
+<text x="300" y="296" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="26" font-weight="600">186.4</text>
+<text x="300" y="322" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="22" font-weight="500">GB</text>
+          </svg>
+        </div>
+
+        <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600"><span style="width: 10px; height: 10px; border-radius: 50%; background: hsl(240 70% 52%)"></span>Git worktrees<span style="margin-left: auto">112.3 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(183 88% 58%)"></span>signjive<span style="color: #9A9DA8; font-size: 12px">4 worktrees</span><span style="margin-left: auto">41.2 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(244 88% 58%)"></span>foundana<span style="color: #9A9DA8; font-size: 12px">3 worktrees</span><span style="margin-left: auto">33.8 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(286 88% 58%)"></span>jema-move<span style="color: #9A9DA8; font-size: 12px">2 worktrees</span><span style="margin-left: auto">18.6 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(316 88% 58%)"></span>6 other repos<span style="margin-left: auto">18.7 GB</span></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600"><span style="width: 10px; height: 10px; border-radius: 50%; background: hsl(30 70% 52%)"></span>Docker<span style="margin-left: auto">74.1 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(356 88% 58%)"></span>Images<span style="margin-left: auto">31.5 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(40 88% 58%)"></span>Build cache<span style="margin-left: auto">22.8 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(70 88% 58%)"></span>Volumes (local DBs)<span style="margin-left: auto">15.2 GB</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; padding-left: 20px; color: #C9CBD3"><span style="width: 8px; height: 8px; border-radius: 50%; background: hsl(86 88% 58%)"></span>Containers<span style="margin-left: auto">4.6 GB</span></div>
+          </div>
+          <div style="border-top: 1px solid #2A2C34; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #9A9DA8; line-height: 1.5">
+            <div style="display: flex; justify-content: space-between"><span>smaller objects…</span><span>1.4 GB</span></div>
+            <div>Each ring outward is one folder level deeper. Click a segment to zoom in; hover shows its path and git or Docker status.</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+        <div style="padding: 16px; border-radius: 12px; background: #1C2A24; border: 1px solid #2B4A3B; display: flex; flex-direction: column; gap: 4px">
+          <div style="font-size: 13px; color: #8FD9B3">Safe to remove now</div>
+          <div style="font-size: 24px; font-weight: 700">117.0 GB</div>
+          <div style="font-size: 12px; color: #9AB5A7">6 merged worktrees, build cache, dangling images</div>
+        </div>
+        <div style="padding: 16px; border-radius: 12px; background: #1F2027; border: 1px solid #2E303A; display: flex; flex-direction: column; gap: 4px">
+          <div style="font-size: 13px; color: #C3B2F5">Worth a look</div>
+          <div style="font-size: 24px; font-weight: 700">27.4 GB</div>
+          <div style="font-size: 12px; color: #9A9DA8">Stale branches, old tagged images</div>
+        </div>
+        <div style="padding: 16px; border-radius: 12px; background: #2A2218; border: 1px solid #4A3A22; display: flex; flex-direction: column; gap: 4px">
+          <div style="font-size: 13px; color: #F0B65A">Has unsaved work</div>
+          <div style="font-size: 24px; font-weight: 700">32.6 GB</div>
+          <div style="font-size: 12px; color: #B5A58E">Uncommitted or unpushed changes</div>
+        </div>
+        <div style="padding: 16px; border-radius: 12px; background: #2A1E27; border: 1px solid #4A3043; display: flex; flex-direction: column; gap: 4px">
+          <div style="font-size: 13px; color: #E79BCF">Keep</div>
+          <div style="font-size: 24px; font-weight: 700">9.4 GB</div>
+          <div style="font-size: 12px; color: #B39AAB">Postgres volume in use by supabase_db</div>
+        </div>
+      </div>
+    </main>
+
+    <aside aria-label="Ask Claude" style="flex: 1 1 340px; max-width: 400px; border-left: 1px solid #2A2C34; background: #1B1C22; display: flex; flex-direction: column">
+      <div style="padding: 16px 18px; border-bottom: 1px solid #2A2C34; display: flex; align-items: center; gap: 10px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E8956F" stroke-width="2" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"></path></svg>
+        <div style="font-weight: 600">Ask Claude</div>
+        <div style="margin-left: auto; font-size: 12px; color: #9A9DA8">Your Claude subscription</div>
+      </div>
+
+      <div style="flex: 1 1 auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.5">
+        <div style="color: #D6D8DE">I found <strong style="color: #FFFFFF">117 GB</strong> you can remove without losing work. The biggest wins are 6 merged worktrees (65.1 GB) and the Docker build cache (22.8 GB).</div>
+        <div style="align-self: flex-end; max-width: 85%; background: #2C3550; color: #E6E9F5; padding: 10px 14px; border-radius: 14px 14px 4px 14px">Clear those, but keep anything I touched this week.</div>
+        <div style="color: #D6D8DE">Done. I left out <span style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #C9CBD3">signjive/feat-pdf-export</span> (edited Monday). Here is the plan:</div>
+        <div style="border: 1px solid #33363F; border-radius: 12px; background: #20222A; overflow: hidden">
+          <div style="padding: 12px 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #2E3039">
+            <div style="font-weight: 600">Cleanup plan</div>
+            <div style="margin-left: auto; color: #8FD9B3; font-weight: 600">79.4 GB</div>
+          </div>
+          <div style="padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+            <div style="display: flex; gap: 8px"><span style="color: #3FB37F">●</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C9CBD3">signjive/fix-auth-redirect</span><span style="margin-left: auto; color: #9A9DA8">18.4 GB</span></div>
+            <div style="display: flex; gap: 8px"><span style="color: #3FB37F">●</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C9CBD3">foundana/slice-04-billing</span><span style="margin-left: auto; color: #9A9DA8">14.0 GB</span></div>
+            <div style="display: flex; gap: 8px"><span style="color: #3FB37F">●</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C9CBD3">jema-move/city-riverside</span><span style="margin-left: auto; color: #9A9DA8">11.3 GB</span></div>
+            <div style="display: flex; gap: 8px"><span style="color: #5B8DEF">●</span><span style="color: #C9CBD3">Docker build cache</span><span style="margin-left: auto; color: #9A9DA8">22.8 GB</span></div>
+            <div style="display: flex; gap: 8px"><span style="color: #5B8DEF">●</span><span style="color: #C9CBD3">3 dangling images</span><span style="margin-left: auto; color: #9A9DA8">12.9 GB</span></div>
+          </div>
+          <div style="padding: 12px 14px; display: flex; gap: 8px; border-top: 1px solid #2E3039">
+            <a href="Confirm.dc.html" style="flex: 1 1 auto; text-align: center; background: #E8956F; color: #1B1C22; text-decoration: none; font-weight: 600; padding: 10px 12px; border-radius: 8px">Review and delete</a>
+            <button style="background: transparent; color: #C9CBD3; border: 1px solid #3A3D47; border-radius: 8px; padding: 8px 14px; font: inherit; min-height: 40px; cursor: pointer">Edit plan</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="padding: 14px 18px 18px; border-top: 1px solid #2A2C34; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <button style="background: #24262E; color: #C9CBD3; border: 1px solid #33363F; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer">What is foundana/rag-eval?</button>
+          <button style="background: #24262E; color: #C9CBD3; border: 1px solid #33363F; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer">Which volumes hold real data?</button>
+        </div>
+        <label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message Claude</label>
+        <div style="display: flex; gap: 8px; align-items: flex-end; background: #24262E; border: 1px solid #3A3D47; border-radius: 12px; padding: 8px 8px 8px 12px">
+          <textarea id="ask" rows="2" placeholder="e.g. Remove every merged worktree older than 2 weeks" style="flex: 1 1 auto; background: transparent; border: none; color: #E6E7EB; font: inherit; resize: none; outline: none"></textarea>
+          <button aria-label="Send" style="width: 40px; height: 40px; border-radius: 8px; border: none; background: #E8956F; color: #1B1C22; cursor: pointer; display: flex; align-items: center; justify-content: center">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Confirm cleanup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E0F12}
+a{color:#8FB3FF}a:hover{color:#B7CEFF}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #0E0F12; color: #E6E7EB; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; align-items: center; justify-content: center; padding: 40px 16px; box-sizing: border-box">
+  <div role="dialog" aria-labelledby="cf-title" style="width: 100%; max-width: 680px; background: #1B1C22; border: 1px solid #33363F; border-radius: 16px; overflow: hidden">
+    <div style="padding: 24px 28px 18px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid #2A2C34">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #E8956F">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"></path></svg>
+        Planned by Claude from your chat. Nothing runs until you confirm.
+      </div>
+      <h1 id="cf-title" style="margin: 0; font-size: 22px; font-weight: 700">Delete 5 items and free 79.4 GB?</h1>
+    </div>
+
+    <div style="padding: 18px 28px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 12px; color: #9A9DA8; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; padding-bottom: 6px">Worktrees · 43.8 GB</div>
+        <label style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #24262E">
+          <input type="checkbox" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: #E8956F">
+          <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 500">signjive / fix-auth-redirect</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">git worktree remove · git branch -d fix-auth-redirect</span></span>
+          <span style="font-weight: 600">18.4 GB</span>
+        </label>
+        <label style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #24262E">
+          <input type="checkbox" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: #E8956F">
+          <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 500">foundana / slice-04-billing</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">git worktree remove · git branch -d slice-04-billing</span></span>
+          <span style="font-weight: 600">14.0 GB</span>
+        </label>
+        <label style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0">
+          <input type="checkbox" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: #E8956F">
+          <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 500">jema-move / city-riverside</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">git worktree remove · git branch -d city-riverside</span></span>
+          <span style="font-weight: 600">11.3 GB</span>
+        </label>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 12px; color: #9A9DA8; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; padding-bottom: 6px">Docker · 35.6 GB</div>
+        <label style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #24262E">
+          <input type="checkbox" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: #E8956F">
+          <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 500">Build cache</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">docker builder prune --all</span></span>
+          <span style="font-weight: 600">22.8 GB</span>
+        </label>
+        <label style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 0">
+          <input type="checkbox" checked style="width: 18px; height: 18px; margin-top: 2px; accent-color: #E8956F">
+          <span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 500">3 dangling images</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">docker image prune</span></span>
+          <span style="font-weight: 600">12.9 GB</span>
+        </label>
+      </div>
+
+      <div style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: #1C2A24; border: 1px solid #2B4A3B; color: #BFE5D1; font-size: 13px; line-height: 1.5">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8FD9B3" stroke-width="2" style="flex: none; margin-top: 2px" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"></path><path d="M8.5 12l2.5 2.5 4.5-5"></path></svg>
+        <span>All three branches are merged and their worktrees are clean, so no commits are lost. Left out: feat-pdf-export (edited Dec 6) and the supabase_db_signjive volume.</span>
+      </div>
+    </div>
+
+    <div style="padding: 16px 28px 22px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-top: 1px solid #2A2C34">
+      <a href="Main.dc.html" style="color: #C9CBD3; text-decoration: none; padding: 11px 16px; border: 1px solid #3A3D47; border-radius: 8px">Back to chat</a>
+      <div style="flex: 1 1 auto"></div>
+      <button style="background: transparent; color: #C9CBD3; border: 1px solid #3A3D47; border-radius: 8px; padding: 10px 16px; font: inherit; min-height: 44px; cursor: pointer">Show full commands</button>
+      <button style="background: #E8956F; color: #1B1C22; border: none; border-radius: 8px; padding: 10px 18px; font: inherit; font-weight: 600; min-height: 44px; cursor: pointer">Delete 79.4 GB</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

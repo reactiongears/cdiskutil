@@ -1,0 +1,538 @@
+{
+  "project": "cdiskutil",
+  "slug": "CDU",
+  "created": "2026-12-09T07:57:56.268Z",
+  "status": "active",
+  "cost_so_far": 0,
+  "plan": "docs/plans/2026-12-08-cdu-impl.md",
+  "spec": "docs/specs/2026-12-08-cdu.md",
+  "features": [
+    {
+      "id": "CDU001",
+      "category": "project_scaffold",
+      "summary": "Scaffold Electron + electron-vite + React + strict TS toolchain, pinned dependencies and the import allow-matrix",
+      "priority": "critical",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU002",
+      "category": "shared_contracts",
+      "summary": "Shared zod contracts: ids, scan, safety, plan, chat, settings, errors, policy, IPC map, process protocols",
+      "priority": "critical",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU001"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU003",
+      "category": "safety_policy",
+      "summary": "Safety policy: evaluateSafety plus badge, tiles and reassurance derivations",
+      "priority": "critical",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU002"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU004",
+      "category": "pure_utility",
+      "summary": "Pure display formatting helpers",
+      "priority": "high",
+      "complexity": "trivial",
+      "recommended_model": "haiku",
+      "depends_on": [
+        "CDU001"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU005",
+      "category": "ipc_test_double",
+      "summary": "Renderer IPC client context, scenario-driven fake client and fixtures",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU002",
+        "CDU003"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU006",
+      "category": "renderer_state",
+      "summary": "Renderer zustand stores, root scan subscription with launch auto-scan, and keyed resource cache",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU005"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU007",
+      "category": "react_component",
+      "summary": "App shell: tokens, fonts, layout, sidebar nav, header freshness, status components, scan overlay, stub screens",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU004",
+        "CDU006"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU008",
+      "category": "sunburst_geometry",
+      "summary": "Sunburst layout library (buildHierarchy, layoutSunburst, color)",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU002"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU009",
+      "category": "react_component",
+      "summary": "Sunburst React component: segments, shading, hover tooltip, zoom crossfade",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU007",
+        "CDU008"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU010",
+      "category": "react_component",
+      "summary": "Overview screen: totals, sunburst, legend, four safety tiles, never-scanned, empty and error states",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU003",
+        "CDU009"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU011",
+      "category": "react_component",
+      "summary": "Worktrees screen: sortable table, filters, selection bar, detail panel actions",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU003",
+        "CDU007"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU012",
+      "category": "react_component",
+      "summary": "Docker screen: tiles, volumes/images/containers tables, build cache row, detail panel, state banners",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU011"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU013",
+      "category": "react_component",
+      "summary": "Cleanup queue screen and confirmation sheet review state",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU007",
+        "CDU011"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU014",
+      "category": "react_component",
+      "summary": "Confirmation sheet executing and result states",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU013"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU015",
+      "category": "react_component",
+      "summary": "Settings screen",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU007"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU016",
+      "category": "react_component",
+      "summary": "Chat panel: streaming messages, plan card, sanitized markdown",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU007"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU017",
+      "category": "process_exec_hardening",
+      "summary": "Hardened exec runner, code-level mutation gate (permits + exact argv shapes) and ToolLocator",
+      "priority": "critical",
+      "complexity": "complex",
+      "recommended_model": "opus",
+      "depends_on": [
+        "CDU002"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU018",
+      "category": "electron_ipc_hardening",
+      "summary": "Hardened BrowserWindow, app:// protocol with CSP, IPC gateway and preload bridge",
+      "priority": "high",
+      "complexity": "complex",
+      "recommended_model": "opus",
+      "depends_on": [
+        "CDU002"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU019",
+      "category": "git_discovery",
+      "summary": "Repo discovery from Claude projects, dev roots and added paths",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU017"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU020",
+      "category": "git_state_algorithm",
+      "summary": "Worktree git state algorithm with squash-merge detection and scan scratch dirs",
+      "priority": "high",
+      "complexity": "complex",
+      "recommended_model": "opus",
+      "depends_on": [
+        "CDU017"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU021",
+      "category": "filesystem_scanner",
+      "summary": "Size walk with breakdown and build-dir candidate listing",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU002",
+        "CDU017"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU022",
+      "category": "docker_reader",
+      "summary": "Docker reader: pinned context, CLI JSON sourcing, defensive parsers, DB detection, state",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU017"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU023",
+      "category": "persistence",
+      "summary": "SQLite cache store with driver probe, transactional migrations, 24h freshness, GC and corrupt-file quarantine",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU002"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU024",
+      "category": "process_orchestration",
+      "summary": "Electron-free port RPC, utility entries, UtilityHost with watchdog, scanner process pipeline",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU019",
+        "CDU020",
+        "CDU021",
+        "CDU022"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU025",
+      "category": "scan_orchestration",
+      "summary": "Main scan service, scan registry, operation lock, settings service and scan/details/settings handlers",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU003",
+        "CDU018",
+        "CDU023",
+        "CDU024"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU026",
+      "category": "cleanup_plan_security",
+      "summary": "Plan registry, argv builders, plan hashing and single-use confirmation tokens",
+      "priority": "critical",
+      "complexity": "complex",
+      "recommended_model": "opus",
+      "depends_on": [
+        "CDU025"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU027",
+      "category": "filesystem_deletion_guard",
+      "summary": "Build-dir clearing module (the only recursive fs.rm over user worktrees)",
+      "priority": "high",
+      "complexity": "complex",
+      "recommended_model": "opus",
+      "depends_on": [
+        "CDU017",
+        "CDU021"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU028",
+      "category": "cleanup_executor_security",
+      "summary": "Cleanup executor with execute-time re-check, ordering, audit, cancel and source invariants",
+      "priority": "critical",
+      "complexity": "complex",
+      "recommended_model": "opus",
+      "depends_on": [
+        "CDU020",
+        "CDU022",
+        "CDU026",
+        "CDU027"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU029",
+      "category": "agent_sdk_hardening",
+      "summary": "Agent host: hardened Agent SDK options, scoped read tools, summary and Docker-read sessions",
+      "priority": "high",
+      "complexity": "complex",
+      "recommended_model": "opus",
+      "depends_on": [
+        "CDU017",
+        "CDU024"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU030",
+      "category": "agent_integration",
+      "summary": "Main summary service, agent host client and summary/auth handlers",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU023",
+        "CDU025",
+        "CDU029"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU031",
+      "category": "agent_tool_scoping",
+      "summary": "Chat backend: agent chat session with plan-only tools, main chat service and handlers",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU026",
+        "CDU030"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU032a",
+      "category": "composition_root_hardening",
+      "summary": "Composition root, app handlers (dialog, external links, privacy settings, tools) and headless scanner-fork test",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU025",
+        "CDU026",
+        "CDU028",
+        "CDU030",
+        "CDU031"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU032b",
+      "category": "renderer_integration_smoke",
+      "summary": "Real client switch, smoke fixture, automated cleanup smoke test and preview smoke run",
+      "priority": "high",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU032a",
+        "CDU010",
+        "CDU012",
+        "CDU013",
+        "CDU014",
+        "CDU015",
+        "CDU016"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU033",
+      "category": "react_component",
+      "summary": "Tier 2: First-run wizard",
+      "priority": "normal",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU032b"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU034",
+      "category": "react_component",
+      "summary": "Tier 2: Chart/List toggle with accessible tree table and sunburst roving tabindex",
+      "priority": "normal",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU010",
+        "CDU032b"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU035",
+      "category": "react_component",
+      "summary": "Tier 2: Table virtualization above 200 rows",
+      "priority": "normal",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU011",
+        "CDU012",
+        "CDU032b"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU036",
+      "category": "react_component",
+      "summary": "Tier 2: Continue scan in background and Retry failed",
+      "priority": "normal",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU014",
+        "CDU032b"
+      ],
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "CDU037",
+      "category": "packaging_hardening",
+      "summary": "Tier 2: Electron fuses and electron-builder dmg",
+      "priority": "normal",
+      "complexity": "moderate",
+      "recommended_model": "sonnet",
+      "depends_on": [
+        "CDU032b"
+      ],
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}

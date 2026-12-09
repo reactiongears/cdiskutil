@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Git worktrees</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#16171C}
+a{color:#8FB3FF}a:hover{color:#B7CEFF}
+.wt{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;min-width:860px}
+.wt th{font-size:12px;font-weight:600;color:#9A9DA8;text-transform:uppercase;letter-spacing:0.05em;text-align:left;padding:10px 12px;border-bottom:1px solid #2E303A;background:#1B1C22}
+.wt td{padding:12px;border-bottom:1px solid #24262E;vertical-align:top}
+.wt tbody tr:last-child td{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #16171C; color: #E6E7EB; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 14px 24px 14px 92px; border-bottom: 1px solid #2A2C34; background: #1B1C22">
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; color: #E6E7EB; text-decoration: none">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5FD39C" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v9l6.5 6.5"></path></svg>
+      cdiskutil</a>
+    <div style="color: #9A9DA8">Git worktrees</div>
+    <div style="flex: 1 1 auto"></div>
+    <div style="color: #9A9DA8; font-size: 13px">Scanned 3 h ago · summaries cached 24 h</div>
+    <button style="background: #2A2C34; color: #E6E7EB; border: 1px solid #3A3D47; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500; min-height: 36px; cursor: pointer">Rescan</button>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1 1 auto">
+    <main style="flex: 999 1 640px; min-width: 0; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 700">14 worktrees · 112.3 GB</h1>
+          <p style="margin: 0; color: #9A9DA8">Found under ~/.claude/projects and ~/Documents/_dev. Sizes include node_modules and build output.</p>
+        </div>
+        <div style="flex: 1 1 auto"></div>
+        <div role="group" aria-label="Filter" style="display: flex; gap: 6px; flex-wrap: wrap">
+          <button style="background: #262833; color: #FFFFFF; border: 1px solid #3A3D47; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer">All 14</button>
+          <button style="background: transparent; color: #8FD9B3; border: 1px solid #2B4A3B; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer">Merged 6</button>
+          <button style="background: transparent; color: #F0B65A; border: 1px solid #4A3A22; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer">Uncommitted 3</button>
+          <button style="background: transparent; color: #F09A66; border: 1px solid #4A3022; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer">Unpushed 2</button>
+          <button style="background: transparent; color: #A9E0C4; border: 1px solid #2E3E36; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer">Stale 3</button>
+        </div>
+      </div>
+
+      <div style="overflow-x: auto; border: 1px solid #2A2C34; border-radius: 12px">
+        <table class="wt">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 4%"><br></th>
+              <th scope="col" style="width: 30%">Worktree</th>
+              <th scope="col" style="width: 18%">Git state</th>
+              <th scope="col" style="width: 13%">Last touched</th>
+              <th scope="col" style="width: 25%">What it was about</th>
+              <th scope="col" style="width: 10%; text-align: right">Size</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="background: #1E2530">
+              <td><input type="checkbox" checked aria-label="Select signjive/fix-auth-redirect" style="width: 18px; height: 18px; accent-color: #E8956F"></td>
+              <th scope="row" style="text-align: left; font-weight: 400; padding: 12px; border-bottom: 1px solid #24262E"><div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">signjive</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">fix-auth-redirect</span></div></th>
+              <td><div style="display: flex; flex-direction: column; gap: 4px"><span style="align-self: flex-start; background: #1C2A24; color: #8FD9B3; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500">Merged into main</span><span style="font-size: 12px; color: #9A9DA8">Clean · 0 ahead</span></div></td>
+              <td><div style="display: flex; flex-direction: column; gap: 3px"><span>23 days ago</span><span style="font-size: 12px; color: #9A9DA8">Nov 15</span></div></td>
+              <td style="color: #C9CBD3; font-size: 13px; line-height: 1.45">Fixed the OAuth callback loop after Supabase session refresh.</td>
+              <td style="text-align: right; font-weight: 600">18.4 GB</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Select signjive/feat-pdf-export" style="width: 18px; height: 18px; accent-color: #E8956F"></td>
+              <th scope="row" style="text-align: left; font-weight: 400; padding: 12px; border-bottom: 1px solid #24262E"><div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">signjive</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">feat-pdf-export</span></div></th>
+              <td><div style="display: flex; flex-direction: column; gap: 4px"><span style="align-self: flex-start; background: #2A2218; color: #F0B65A; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500">7 files uncommitted</span><span style="font-size: 12px; color: #9A9DA8">Branch not pushed</span></div></td>
+              <td><div style="display: flex; flex-direction: column; gap: 3px"><span>2 days ago</span><span style="font-size: 12px; color: #9A9DA8">Dec 6</span></div></td>
+              <td style="color: #C9CBD3; font-size: 13px; line-height: 1.45">Work in progress: server-side PDF render of signed documents.</td>
+              <td style="text-align: right; font-weight: 600">6.5 GB</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked aria-label="Select foundana/slice-04-billing" style="width: 18px; height: 18px; accent-color: #E8956F"></td>
+              <th scope="row" style="text-align: left; font-weight: 400; padding: 12px; border-bottom: 1px solid #24262E"><div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">foundana</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">slice-04-billing</span></div></th>
+              <td><div style="display: flex; flex-direction: column; gap: 4px"><span style="align-self: flex-start; background: #1C2A24; color: #8FD9B3; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500">Merged · PR #212</span><span style="font-size: 12px; color: #9A9DA8">Clean · 0 ahead</span></div></td>
+              <td><div style="display: flex; flex-direction: column; gap: 3px"><span>16 days ago</span><span style="font-size: 12px; color: #9A9DA8">Nov 22</span></div></td>
+              <td style="color: #C9CBD3; font-size: 13px; line-height: 1.45">Stripe metered billing slice and its UAT journeys.</td>
+              <td style="text-align: right; font-weight: 600">14.0 GB</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Select foundana/rag-eval" style="width: 18px; height: 18px; accent-color: #E8956F"></td>
+              <th scope="row" style="text-align: left; font-weight: 400; padding: 12px; border-bottom: 1px solid #24262E"><div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">foundana</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">rag-eval</span></div></th>
+              <td><div style="display: flex; flex-direction: column; gap: 4px"><span style="align-self: flex-start; background: #23302A; color: #A9E0C4; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500">Stale · not merged</span><span style="font-size: 12px; color: #9A9DA8">Pushed · 41 behind main</span></div></td>
+              <td><div style="display: flex; flex-direction: column; gap: 3px"><span>2 months ago</span><span style="font-size: 12px; color: #9A9DA8">Oct 3</span></div></td>
+              <td style="color: #C9CBD3; font-size: 13px; line-height: 1.45">Abandoned experiment comparing chunk sizes for retrieval.</td>
+              <td style="text-align: right; font-weight: 600">9.6 GB</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Select jema-move/city-fresno" style="width: 18px; height: 18px; accent-color: #E8956F"></td>
+              <th scope="row" style="text-align: left; font-weight: 400; padding: 12px; border-bottom: 1px solid #24262E"><div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">jema-move</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">city-fresno</span></div></th>
+              <td><div style="display: flex; flex-direction: column; gap: 4px"><span style="align-self: flex-start; background: #2A1E18; color: #F09A66; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500">3 commits unpushed</span><span style="font-size: 12px; color: #9A9DA8">Working tree clean</span></div></td>
+              <td><div style="display: flex; flex-direction: column; gap: 3px"><span>5 days ago</span><span style="font-size: 12px; color: #9A9DA8">Dec 3</span></div></td>
+              <td style="color: #C9CBD3; font-size: 13px; line-height: 1.45">Local SEO page for Fresno, CA; photos added, PR not opened.</td>
+              <td style="text-align: right; font-weight: 600">7.3 GB</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Select cdiskutil/main" disabled style="width: 18px; height: 18px"></td>
+              <th scope="row" style="text-align: left; font-weight: 400; padding: 12px; border-bottom: 1px solid #24262E"><div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">cdiskutil</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8">main · primary checkout</span></div></th>
+              <td><div style="display: flex; flex-direction: column; gap: 4px"><span style="align-self: flex-start; background: #262833; color: #C9CBD3; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500">Primary, never removed</span></div></td>
+              <td><div style="display: flex; flex-direction: column; gap: 3px"><span>Today</span><span style="font-size: 12px; color: #9A9DA8">Dec 8</span></div></td>
+              <td style="color: #C9CBD3; font-size: 13px; line-height: 1.45">This app.</td>
+              <td style="text-align: right; font-weight: 600">0.2 GB</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="color: #9A9DA8; font-size: 13px">Showing 6 of 14 · 8 more below</div>
+    </main>
+
+    <aside aria-label="Selected worktree" style="flex: 1 1 340px; max-width: 420px; border-left: 1px solid #2A2C34; background: #1B1C22; padding: 22px; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #9A9DA8; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600">signjive</div>
+        <h2 style="margin: 0; font-size: 20px; font-family: 'JetBrains Mono', monospace; font-weight: 500">fix-auth-redirect</h2>
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9DA8; word-break: break-all">~/.claude/worktrees/signjive/fix-auth-redirect</div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <div style="background: #20222A; border-radius: 10px; padding: 12px"><div style="font-size: 12px; color: #9A9DA8">Size</div><div style="font-size: 18px; font-weight: 600">18.4 GB</div></div>
+        <div style="background: #20222A; border-radius: 10px; padding: 12px"><div style="font-size: 12px; color: #9A9DA8">Last touched</div><div style="font-size: 18px; font-weight: 600">Nov 15</div></div>
+        <div style="background: #20222A; border-radius: 10px; padding: 12px"><div style="font-size: 12px; color: #9A9DA8">Branch</div><div style="font-size: 14px; font-weight: 600; color: #8FD9B3">Merged, PR #88</div></div>
+        <div style="background: #20222A; border-radius: 10px; padding: 12px"><div style="font-size: 12px; color: #9A9DA8">Working tree</div><div style="font-size: 14px; font-weight: 600; color: #8FD9B3">Clean</div></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E8956F" stroke-width="2" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"></path></svg>
+          <div style="font-weight: 600">Claude's summary</div>
+          <div style="margin-left: auto; font-size: 12px; color: #9A9DA8">cached · HEAD a41c9e2</div>
+        </div>
+        <p style="margin: 0; color: #D6D8DE; line-height: 1.55">Fixed an infinite redirect between /login and /auth/callback that happened when a Supabase session refreshed mid-request. Adds a guard in middleware and two Playwright tests. All 4 commits landed in main via PR #88 on Nov 15; nothing here is unique.</p>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 12px; color: #9A9DA8; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600">Where the space is</div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-family: 'JetBrains Mono', monospace; color: #C9CBD3">node_modules</span><span>11.9 GB</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-family: 'JetBrains Mono', monospace; color: #C9CBD3">.next</span><span>4.8 GB</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-family: 'JetBrains Mono', monospace; color: #C9CBD3">test-results</span><span>1.2 GB</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-family: 'JetBrains Mono', monospace; color: #C9CBD3">source</span><span>0.5 GB</span></div>
+      </div>
+
+      <div style="flex: 1 1 auto"></div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <a href="Confirm.dc.html" style="text-align: center; background: #E8956F; color: #1B1C22; text-decoration: none; font-weight: 600; padding: 12px; border-radius: 8px">Remove worktree and branch</a>
+        <button style="background: transparent; color: #C9CBD3; border: 1px solid #3A3D47; border-radius: 8px; padding: 10px; font: inherit; min-height: 44px; cursor: pointer">Only clear node_modules and .next (16.7 GB)</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
