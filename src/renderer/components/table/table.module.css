@@ -1,0 +1,49 @@
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px;
+  margin: 0 -4px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.sortButton:hover {
+  color: var(--color-text-strong);
+}
+
+.alignEnd {
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.arrow {
+  display: inline-block;
+  width: 10px;
+  color: var(--color-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.sorted .arrow {
+  color: var(--color-text-strong);
+}
+
+.selectAll {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.selectAll:disabled {
+  cursor: not-allowed;
+}
