@@ -73,6 +73,8 @@ function evaluateWorktree(
     if (status.missing) why.push('missing');
     if (status.prunable) why.push('prunable');
     if (!status.volumeMounted) return blocked('unknown', ['volume_unmounted', ...why]);
+    // A lock is the user's explicit "keep this" (often for a removable drive): never Safe.
+    if (status.locked) return allowed('Review', 'stale', [...why, 'locked'], { override: true });
     return allowed('Safe', 'unreferenced', why);
   }
 

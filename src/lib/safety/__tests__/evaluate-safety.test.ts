@@ -169,6 +169,17 @@ describe('evaluateSafety: worktree remove / remove_with_branch', () => {
         },
       ],
       [
+        'locked and missing with volume mounted needs an override (never Safe)',
+        { missing: true, locked: true },
+        {
+          verdict: 'Review',
+          removable: true,
+          needsOverride: true,
+          tile: 'stale',
+          reasons: ['missing', 'locked'],
+        },
+      ],
+      [
         'missing wins over dirty flags (first match wins)',
         { missing: true, dirty: true, unpushed: 4 },
         { verdict: 'Safe', removable: true, tile: 'unreferenced', reasons: ['missing'] },
