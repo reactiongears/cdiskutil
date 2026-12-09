@@ -272,13 +272,45 @@ describe('plan:create', () => {
     }
   });
 
-  it('fails closed when the git common dir is unknown', async () => {
+  it('blocks with repo_unresolved when the git common dir is unknown and cannot be resolved', async () => {
     const wt = worktreeEntry('a', { commonDir: '' });
-    const h = makeHarness([wt]);
-    const { planId } = await h.plans.create({ itemIds: [wt.itemId], action: 'remove' });
+    for (const resolve of [
+      undefined,
+      async () => null,
+      async () => {
+        throw new Error('git failed');
+      },
+      async () => 'relative/.git',
+    ]) {
+      const h = makeHarness([wt], resolve === undefined ? {} : { resolveRepoCommonDir: resolve });
+      const { planId } = await h.plans.create({ itemIds: [wt.itemId], action: 'remove' });
+      const item = itemOf(h.plans.get(planId), wt.itemId);
+      expect(item.argv).toEqual([]);
+      expect(item.evaluation).toMatchObject({ removable: false, verdict: 'Keep', tile: 'unknown' });
+      expect(item.evaluation.reasons[0]).toBe('repo_unresolved');
+    }
+  });
+
+  it('resolves an empty git common dir on demand and builds the argv with it', async () => {
+    const wt = worktreeEntry('a', { commonDir: '' });
+    const resolveRepoCommonDir = vi.fn(async () => COMMON_DIR);
+    const h = makeHarness([wt], { resolveRepoCommonDir });
+    const { planId } = await h.plans.create({
+      itemIds: [wt.itemId],
+      action: 'remove_with_branch',
+    });
     const item = itemOf(h.plans.get(planId), wt.itemId);
-    expect(item.argv).toEqual([]);
-    expect(item.evaluation.removable).toBe(false);
+    expect(resolveRepoCommonDir).toHaveBeenCalledWith(wt.realpath);
+    expect(item.evaluation.removable).toBe(true);
+    expect(item.argv.length).toBeGreaterThan(0);
+    for (const argv of item.argv) expect(argv.slice(0, 3)).toEqual(['git', '-C', COMMON_DIR]);
+
+    // A stored common dir is used as is; the resolver is not consulted.
+    const known = worktreeEntry('b');
+    const h2 = makeHarness([known], { resolveRepoCommonDir });
+    resolveRepoCommonDir.mockClear();
+    await h2.plans.create({ itemIds: [known.itemId], action: 'remove' });
+    expect(resolveRepoCommonDir).not.toHaveBeenCalled();
   });
 
   it('builds Docker argv with the pinned context and a typed name for database volumes', async () => {

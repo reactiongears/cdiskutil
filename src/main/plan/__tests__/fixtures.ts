@@ -171,7 +171,10 @@ export interface Harness {
   >;
 }
 
-export function makeHarness(entries: readonly RegisteredItem[]): Harness {
+export function makeHarness(
+  entries: readonly RegisteredItem[],
+  opts: { resolveRepoCommonDir?: (realpath: string) => Promise<string | null> } = {},
+): Harness {
   const registry = new ScanRegistry();
   registry.replace(entries);
   const scan = new FakeScan();
@@ -196,6 +199,9 @@ export function makeHarness(entries: readonly RegisteredItem[]): Harness {
     scan,
     readDockerReclaimable,
     listBuildDirCandidates,
+    ...(opts.resolveRepoCommonDir === undefined
+      ? {}
+      : { resolveRepoCommonDir: opts.resolveRepoCommonDir }),
     now: () => clock.now,
     newPlanId: () => `plan-${++seq}`,
   });

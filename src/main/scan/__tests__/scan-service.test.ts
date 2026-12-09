@@ -602,3 +602,57 @@ describe('registry and scan:current', () => {
     expect(ctx.progress).toHaveLength(0);
   });
 });
+
+describe('applyCleanupResult', () => {
+  it('drops removed items, replaces cleared worktrees, keeps scannedAt and re-emits a final result', async () => {
+    const ctx = setup();
+    const completed = vi.fn();
+    ctx.service.onScanCompleted(completed);
+    await startScan(ctx);
+    ctx.scanner.resolveResult(
+      scanResult({
+        scannedAt: 42,
+        worktrees: [wt('/r/a'), wt('/r/b'), wt('/r/c')],
+        dockerItems: [dockerImage()],
+      }),
+    );
+    await ticks();
+    const before = ctx.service.current().result;
+    const scannedAt = before?.scannedAt;
+    expect(before?.worktrees).toHaveLength(3);
+    const emittedBefore = ctx.results.length;
+    completed.mockClear();
+
+    const cleared = { ...(before?.worktrees[2] as WorktreeItem), sizeBytes: 40, breakdown: [] };
+    ctx.service.applyCleanupResult({
+      removedItemIds: ['wt:/r/a', 'dk:image:a1b2c3d4e5f6'],
+      updatedWorktrees: [cleared],
+    });
+
+    const after = ctx.service.current().result;
+    expect(after?.final).toBe(true);
+    expect(after?.scannedAt).toBe(scannedAt);
+    expect(after?.worktrees.map((w) => w.itemId)).toEqual(['wt:/r/b', 'wt:/r/c']);
+    expect(after?.worktrees[1]).toEqual(cleared);
+    expect(after?.dockerItems).toEqual([]);
+    expect(after?.docker).toEqual(before?.docker);
+    // Re-emitted once as scan:result; not a completed scan (plans stay valid).
+    expect(ctx.results.slice(emittedBefore).map((r) => r.value)).toEqual([after]);
+    expect(completed).not.toHaveBeenCalled();
+    expect(ctx.service.start({ force: false })).toEqual({ status: 'cached' });
+  });
+
+  it('does nothing without a current result or without changes', async () => {
+    const ctx = setup();
+    ctx.service.applyCleanupResult({ removedItemIds: ['wt:/r/a'], updatedWorktrees: [] });
+    expect(ctx.service.current().result).toBeNull();
+    expect(ctx.results).toHaveLength(0);
+
+    await startScan(ctx);
+    ctx.scanner.resolveResult(scanResult({ worktrees: [wt('/r/a')] }));
+    await ticks();
+    const count = ctx.results.length;
+    ctx.service.applyCleanupResult({ removedItemIds: [], updatedWorktrees: [] });
+    expect(ctx.results).toHaveLength(count);
+  });
+});

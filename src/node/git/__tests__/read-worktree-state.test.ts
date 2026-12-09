@@ -8,6 +8,7 @@ import {
   buildWorktreeStates,
   type WorktreeStatesFixture,
 } from '../../../../tests/fixtures/worktree-states';
+import type { WorktreeFlags } from '@shared/contracts';
 import { runRead, type CommandResult } from '../../exec/run-command';
 import {
   isVolumeMounted,
@@ -621,6 +622,45 @@ describe('fingerprint', () => {
     ).not.toBe(a);
     expect(worktreeFingerprint('/wt2', 'a'.repeat(40), { ...flags }, 1, null)).not.toBe(a);
   });
+
+  it('ignores the clock-dependent stale flag and still tracks every other flag', () => {
+    const a = worktreeFingerprint('/wt', 'a'.repeat(40), { ...flags }, 1, null);
+    expect(worktreeFingerprint('/wt', 'a'.repeat(40), { ...flags, stale: true }, 1, null)).toBe(a);
+    const changed: Partial<WorktreeFlags>[] = [
+      { primary: true },
+      { merged: true },
+      { dirty: false },
+      { unpushed: 3 },
+      { unpushed: 'unknown' },
+      { detached: true },
+      { locked: true },
+      { prunable: true },
+      { missing: true },
+    ];
+    for (const patch of changed) {
+      expect(worktreeFingerprint('/wt', 'a'.repeat(40), { ...flags, ...patch }, 1, null)).not.toBe(
+        a,
+      );
+    }
+  });
+
+  it(
+    'stays the same on a real worktree when only the stale threshold is crossed',
+    async () => {
+      const at = Date.now();
+      // Unpushed commits: not merged, so staleness applies; touched just now by the fixture.
+      const fresh = byPath(await readRepoWorktrees(F.repo, { ...base, now: at }), F.wt.unpushed);
+      const later = byPath(
+        await readRepoWorktrees(F.repo, { ...base, now: at + 400 * 86_400_000 }),
+        F.wt.unpushed,
+      );
+      expect(fresh.flags.merged).toBe(false);
+      expect(fresh.flags.stale).not.toBe(later.flags.stale);
+      expect(later.flags.stale).toBe(true);
+      expect(later.fingerprint).toBe(fresh.fingerprint);
+    },
+    LONG,
+  );
 
   it(
     'changes on a real worktree when another file becomes dirty',

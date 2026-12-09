@@ -17,7 +17,10 @@
 //     item (the plan fingerprint does not cover them; a mismatch skips every Docker item), then
 //     each id is re-resolved by inspect and its users are read again;
 //   - the argv is rebuilt from fresh facts with argv.ts and must deep-equal PlanItem.argv. The
-//     --force count comes only from a token-bound override.
+//     --force count comes only from a token-bound override;
+//   - a worktree that is already gone (an earlier item's `worktree prune` drops every missing
+//     entry of the repo) still gets its confirmed `branch -d`, but only after a fresh ref read
+//     shows the branch at the confirmed HEAD and checked out nowhere.
 // Any doubt skips the item. Items run serially: worktrees grouped per repo, then Docker
 // containers, images, volumes and bulk actions. A failed, partial or already-gone item never
 // stops the run; cancel stops after the current item and never signals a running child.
@@ -39,6 +42,7 @@ import {
   type PlanItem,
   type SafetyEvaluation,
   type Settings,
+  type WorktreeItem,
 } from '@shared/contracts';
 import { runRead, type CommandResult } from '@node/exec/run-command';
 import {
@@ -64,8 +68,13 @@ import {
 import type { ConfirmationGrant, ConfirmationService } from '../plan/confirmation';
 import { computePlanHash, type PlanRegistry } from '../plan/plan-registry';
 import { hasDatabaseSignal } from '../scan/scan-cache-rows';
-import type { RegisteredDocker, RegisteredWorktree, ScanRegistry } from '../scan/scan-registry';
-import type { ToolPaths } from '../scan/scan-service';
+import type {
+  RegisteredDocker,
+  RegisteredItem,
+  RegisteredWorktree,
+  ScanRegistry,
+} from '../scan/scan-registry';
+import type { CleanupScanUpdate, ToolPaths } from '../scan/scan-service';
 import { clearBuildDirs, type ClearBuildDirsResult } from './build-dirs';
 import {
   parseReclaimedSpace,
@@ -95,6 +104,11 @@ export interface CleanupExecutorDeps {
   getPinnedDaemon: () => PinnedDaemon | null;
   emitProgress: (progress: CleanupProgress) => void;
   emitResult: (result: CleanupRunResult) => void;
+  /**
+   * Drops removed items from (and updates cleared worktrees in) the current scan result, which
+   * the scan service re-emits as scan:result. See ScanService.applyCleanupResult.
+   */
+  applyToScan: (update: CleanupScanUpdate) => void;
   now?: () => number;
   newRunId?: () => string;
   logger?: CleanupExecutorLogger;
@@ -172,6 +186,39 @@ function clampBytes(n: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
+function isAtOrUnder(p: string, dir: string): boolean {
+  return p === dir || p.startsWith(`${dir}/`);
+}
+
+/**
+ * The worktree item after the build dirs at `clearedRelPaths` (root-relative) were cleared:
+ * those dirs (and any listed inside them) leave buildDirs, and their sizes come off sizeBytes
+ * and the breakdown. Pure; sizes never go below 0.
+ */
+export function withBuildDirsCleared(
+  item: WorktreeItem,
+  clearedRelPaths: readonly string[],
+): WorktreeItem {
+  const gone = item.buildDirs.filter((d) => clearedRelPaths.some((c) => isAtOrUnder(d.path, c)));
+  if (gone.length === 0) return item;
+  // Count each cleared tree once: skip dirs nested inside another cleared dir.
+  const tops = gone.filter((d) => !gone.some((o) => o !== d && isAtOrUnder(d.path, o.path)));
+  const freed = tops.reduce((sum, d) => sum + d.sizeBytes, 0);
+  const breakdown = item.breakdown.flatMap((e) => {
+    if (tops.some((d) => isAtOrUnder(e.path, d.path))) return [];
+    const inside = tops
+      .filter((d) => isAtOrUnder(d.path, e.path))
+      .reduce((sum, d) => sum + d.sizeBytes, 0);
+    return [{ ...e, sizeBytes: clampBytes(e.sizeBytes - inside) }];
+  });
+  return {
+    ...item,
+    buildDirs: item.buildDirs.filter((d) => !gone.includes(d)),
+    breakdown,
+    sizeBytes: item.sizeBytes === null ? null : clampBytes(item.sizeBytes - freed),
+  };
+}
+
 function isNotFound(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException | null)?.code;
   return code === 'ENOENT' || code === 'ENOTDIR';
@@ -239,6 +286,8 @@ interface Run {
   tools: ToolPaths;
   worktreeFreed: number;
   dockerReclaimed: number;
+  /** clear_build_dirs: root-relative paths that are gone after the run, per worktree item. */
+  readonly clearedBuildDirs: Map<string, string[]>;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -292,6 +341,7 @@ export class CleanupExecutor {
         tools: { gitPath: null, dockerPath: null },
         worktreeFreed: 0,
         dockerReclaimed: 0,
+        clearedBuildDirs: new Map(),
       };
     } catch (err) {
       release();
@@ -534,7 +584,8 @@ export class CleanupExecutor {
 
     // Fresh state of the whole repo, then this worktree by realpath.
     const fresh = await this.freshWorktree(entry, gitPath);
-    if (fresh.kind === 'gone') return this.skip(run, item, 'already_gone');
+    if (fresh.kind === 'gone')
+      return this.goneWorktree(run, item, entry, action, fresh.repo, gitPath);
     if (fresh.kind === 'changed') return this.skip(run, item, 'skipped_changed', 'changed');
     const { repo, state, primary } = fresh;
     if (state.fingerprint !== item.fingerprint) {
@@ -609,7 +660,8 @@ export class CleanupExecutor {
     entry: RegisteredWorktree,
     gitPath: string,
   ): Promise<
-    | { kind: 'gone' }
+    /** `repo` is the fresh repo read when it succeeded (null when the repo itself is gone). */
+    | { kind: 'gone'; repo: RepoWorktreeState | null }
     | { kind: 'changed' }
     | { kind: 'ok'; repo: RepoWorktreeState; state: WorktreeGitState; primary: boolean }
   > {
@@ -628,7 +680,7 @@ export class CleanupExecutor {
         this.deps.logger?.warn('worktree re-read threw', { error: errName(err) });
       }
       return (await pathIsGone(entry.realpath)) && (await pathIsGone(repoDir))
-        ? { kind: 'gone' }
+        ? { kind: 'gone', repo: null }
         : { kind: 'changed' };
     }
     if (entry.repoCommonDir !== '' && repo.commonDir !== entry.repoCommonDir) {
@@ -637,7 +689,7 @@ export class CleanupExecutor {
     const state = repo.worktrees.find((w) => w.realpath === entry.realpath);
     if (state === undefined) {
       // No longer a worktree of this repo: gone if nothing is at the path, else moved/changed.
-      return (await pathIsGone(entry.realpath)) ? { kind: 'gone' } : { kind: 'changed' };
+      return (await pathIsGone(entry.realpath)) ? { kind: 'gone', repo } : { kind: 'changed' };
     }
     const unreadable = !state.flags.missing && !state.flags.prunable;
     if (state.readFailed && unreadable) return { kind: 'changed' };
@@ -649,6 +701,83 @@ export class CleanupExecutor {
       primary = primary || dirs.gitDir === dirs.commonDir;
     }
     return { kind: 'ok', repo, state, primary };
+  }
+
+  /**
+   * The worktree no longer exists: an earlier item of this run pruned it (`worktree prune`
+   * drops every missing entry of the repo, not just its own) or it was removed outside the app.
+   * When the confirmed argv also deletes its branch, that command still runs, but only when
+   *   - the branch delete rebuilt from the fresh repo read deep-equals the confirmed one,
+   *   - no worktree of the repo has the branch checked out, and
+   *   - a fresh ref read shows the branch at exactly the confirmed HEAD.
+   * The branch already gone: already_gone. Any check failing, or `branch -d` refusing: partial
+   * (the worktree is gone, the branch is kept). Nothing else runs; there is no prune here.
+   */
+  private async goneWorktree(
+    run: Run,
+    item: PlanItem,
+    entry: RegisteredWorktree,
+    action: CleanupAction,
+    repo: RepoWorktreeState | null,
+    gitPath: string,
+  ): Promise<ExecResult> {
+    const id = item.itemId;
+    const planned = item.argv[1];
+    if (
+      action !== 'remove_with_branch' ||
+      repo === null ||
+      item.argv.length !== 2 ||
+      planned === undefined
+    ) {
+      return this.skip(run, item, 'already_gone');
+    }
+    const kept = (): ExecResult => this.skip(run, item, 'partial', 'changed');
+
+    const branch = entry.item.branch;
+    let argv: string[];
+    try {
+      if (branch === null || entry.item.flags.detached || !isDeletableBranchName(branch)) {
+        return kept();
+      }
+      argv = gitBranchDeleteArgv(repo.commonDir, branch);
+    } catch (err) {
+      if (!(err instanceof ArgvBuildError)) throw err;
+      return kept();
+    }
+    if (!argvEqual([argv], [planned])) return kept();
+    if (repo.worktrees.some((w) => w.branch === branch)) return kept();
+
+    const tip = await this.branchTip(gitPath, repo.commonDir, branch);
+    if (tip === 'absent') return this.skip(run, item, 'already_gone');
+    if (tip === null || tip !== entry.item.headSha) return kept();
+
+    const deleted = await this.runCommand(run, id, argv, { binaryPath: gitPath });
+    if (deleted.kind === 'error') return result(id, 'partial', { reason: 'command_failed' });
+    if (deleted.res.timedOut || deleted.res.exitCode !== 0) {
+      return result(id, 'partial', { reason: 'command_failed', stderr: deleted.res.stderr });
+    }
+    return result(id, 'removed');
+  }
+
+  /** The sha `refs/heads/<branch>` points at; 'absent' when there is no such branch. */
+  private async branchTip(
+    gitPath: string,
+    commonDir: string,
+    branch: string,
+  ): Promise<string | 'absent' | null> {
+    try {
+      const res = await runRead(
+        'git',
+        ['-C', commonDir, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`],
+        { binaryPath: gitPath },
+      );
+      if (res.timedOut) return null;
+      const out = res.stdout.trim();
+      if (res.exitCode === 1 && out === '') return 'absent';
+      return res.exitCode === 0 && /^[0-9a-f]{40,64}$/.test(out) ? out : null;
+    } catch {
+      return null;
+    }
   }
 
   /** `rev-parse --git-dir --git-common-dir`: equal for the primary checkout only. */
@@ -773,6 +902,12 @@ export class CleanupExecutor {
     } catch (err) {
       this.deps.logger?.warn('clearBuildDirs threw', { error: errName(err) });
     }
+    if (res !== null && res.refused === undefined) {
+      const cleared = res.results
+        .filter((r) => r.status === 'removed' || r.status === 'already_gone')
+        .map((r) => r.relPath ?? path.relative(state.realpath, r.path));
+      if (cleared.length > 0) run.clearedBuildDirs.set(id, cleared);
+    }
     const out = this.classifyBuildDirs(id, res);
     try {
       this.audit(run, id, auditArgv, `${out.status}${out.reason ? `:${out.reason}` : ''}`);
@@ -851,6 +986,10 @@ export class CleanupExecutor {
     if (evaluation.needsTypedConfirm && !this.typedConfirmed(run, item)) {
       return this.skip(run, item, 'skipped_blocked', 'not_confirmed');
     }
+    // Symmetric with the typed check: a fresh verdict needing an override needs a token-bound one.
+    if (evaluation.needsOverride && !run.overrides.has(id)) {
+      return this.skip(run, item, 'skipped_blocked', 'not_confirmed');
+    }
 
     let argv: string[][];
     try {
@@ -905,9 +1044,14 @@ export class CleanupExecutor {
 
   // ---- after the run
 
-  /** Removed items leave the registry; every touched item's cache row is invalidated. */
+  /**
+   * Removed items leave the registry and the current scan result (re-emitted as scan:result);
+   * cleared worktrees get their new sizes there; every touched item's cache row is invalidated.
+   * A worktree reported partial is gone too (only its branch was kept).
+   */
   private updateRegistryAndCache(run: Run): void {
     const gone = new Set<string>();
+    const updated = new Map<string, WorktreeItem>();
     const worktreeRows: string[] = [];
     const dockerRows: { kind: string; id: string }[] = [];
     for (const r of run.results) {
@@ -918,7 +1062,13 @@ export class CleanupExecutor {
       if (entry === undefined) continue;
       if (entry.kind === 'worktree') {
         worktreeRows.push(entry.itemId);
-        if (run.action !== 'clear_build_dirs') gone.add(entry.itemId);
+        if (run.action !== 'clear_build_dirs') {
+          gone.add(entry.itemId);
+        } else {
+          const cleared = run.clearedBuildDirs.get(entry.itemId) ?? [];
+          const next = withBuildDirsCleared(entry.item, cleared);
+          if (next !== entry.item) updated.set(entry.itemId, next);
+        }
       } else {
         dockerRows.push({ kind: entry.dockerKind, id: entry.dockerId });
         if (entry.dockerKind !== 'action') gone.add(entry.itemId);
@@ -930,8 +1080,18 @@ export class CleanupExecutor {
     } catch (err) {
       this.deps.logger?.warn('cache invalidation failed', { error: errName(err) });
     }
-    if (gone.size > 0) {
-      this.deps.registry.replace(this.deps.registry.list().filter((e) => !gone.has(e.itemId)));
+    if (gone.size === 0 && updated.size === 0) return;
+    this.deps.registry.replace(
+      this.deps.registry.list().flatMap((e): RegisteredItem[] => {
+        if (gone.has(e.itemId)) return [];
+        const item = e.kind === 'worktree' ? updated.get(e.itemId) : undefined;
+        return item === undefined ? [e] : [{ ...(e as RegisteredWorktree), item }];
+      }),
+    );
+    try {
+      this.deps.applyToScan({ removedItemIds: [...gone], updatedWorktrees: [...updated.values()] });
+    } catch (err) {
+      this.deps.logger?.warn('scan result update failed', { error: errName(err) });
     }
   }
 }

@@ -288,6 +288,7 @@ describe('scan handlers', () => {
       current: () => ({ running: true, progress: null, result: null }),
       isScanning: () => true,
       onScanCompleted: () => () => undefined,
+      applyCleanupResult: () => undefined,
     };
     registerScanHandlers(gateway, service);
     expect(await gateway.call('scan:start', { force: true })).toEqual({ status: 'started' });

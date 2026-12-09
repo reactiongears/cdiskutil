@@ -52,7 +52,13 @@ import {
   type RegisteredItem,
   type RegisteredWorktree,
 } from '../../scan/scan-registry';
-import { createCleanupExecutor, summarizeStderr, type CleanupExecutor } from '../executor';
+import type { CleanupScanUpdate } from '../../scan/scan-service';
+import {
+  createCleanupExecutor,
+  summarizeStderr,
+  withBuildDirsCleared,
+  type CleanupExecutor,
+} from '../executor';
 import { matchMutatingArgv } from '../run-mutating';
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -67,6 +73,22 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     rm: vi.fn(actual.rm),
     unlink: vi.fn(actual.unlink),
     rmdir: vi.fn(actual.rmdir),
+  };
+});
+
+/** Policy drift seam: when on, a removable Docker verdict also asks for an override. */
+const drift = vi.hoisted(() => ({ dockerNeedsOverride: false }));
+
+vi.mock('@lib/safety/evaluate-safety', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@lib/safety/evaluate-safety')>();
+  return {
+    ...actual,
+    evaluateSafety: (...args: Parameters<typeof actual.evaluateSafety>) => {
+      const out = actual.evaluateSafety(...args);
+      return drift.dockerNeedsOverride && args[1].kind === 'docker' && out.removable
+        ? { ...out, needsOverride: true }
+        : out;
+    },
   };
 });
 
@@ -198,6 +220,7 @@ class FakeDocker {
 let docker: FakeDocker;
 
 beforeEach(() => {
+  drift.dockerNeedsOverride = false;
   spawns.length = 0;
   docker = new FakeDocker();
   execFileMock.mockImplementation(((
@@ -234,6 +257,7 @@ interface System {
   };
   progress: CleanupProgress[];
   emitted: CleanupRunResult[];
+  scanUpdates: CleanupScanUpdate[];
   clock: { now: number };
 }
 
@@ -264,6 +288,7 @@ function makeSystem(
   };
   const progress: CleanupProgress[] = [];
   const emitted: CleanupRunResult[] = [];
+  const scanUpdates: CleanupScanUpdate[] = [];
   const executor = createCleanupExecutor({
     lock,
     confirmations,
@@ -279,6 +304,7 @@ function makeSystem(
     getPinnedDaemon: () => scan.docker,
     emitProgress: (p) => progress.push(p),
     emitResult: (r) => emitted.push(r),
+    applyToScan: (u) => scanUpdates.push(u),
     ...(opts.volumesRoot === undefined ? {} : { volumesRoot: opts.volumesRoot }),
   });
   return {
@@ -292,6 +318,7 @@ function makeSystem(
     cache,
     progress,
     emitted,
+    scanUpdates,
     clock,
   };
 }
@@ -536,6 +563,8 @@ describe('worktree items', () => {
     expect(sys.registry.has(idOf(merged))).toBe(false);
     expect(sys.registry.has(idOf(dirty))).toBe(true);
     expect(sys.cache.invalidateWorktreeScans).toHaveBeenCalledWith([idOf(merged)]);
+    // ... and leaves the current scan result, once, after the run.
+    expect(sys.scanUpdates).toEqual([{ removedItemIds: [idOf(merged)], updatedWorktrees: [] }]);
   });
 
   it('runs exactly the confirmed argv, with --force only from a token-bound override', async () => {
@@ -614,7 +643,7 @@ describe('worktree items', () => {
     expect(mutations()).toEqual([]);
   });
 
-  it('reports a refused branch -d as partial and keeps going; already_gone does not stop the run', async () => {
+  it('reports a refused branch -d as partial and keeps going; a vanished worktree still gets its branch -d', async () => {
     const r = await gitRepo();
     const squash = await squashWorktree(r, 'wt-squash');
     const gone = await mergedWorktree(r, 'wt-gone');
@@ -634,12 +663,17 @@ describe('worktree items', () => {
     const res = byId(run);
     expect(res.get(idOf(squash))?.status).toBe('partial');
     expect(res.get(idOf(squash))?.stderrSummary).toMatch(/not fully merged/i);
-    expect(res.get(idOf(gone))?.status).toBe('already_gone');
+    // The worktree vanished outside the app; its confirmed branch delete still ran.
+    expect(res.get(idOf(gone))?.status).toBe('removed');
     expect(res.get(idOf(merged))?.status).toBe('removed');
     expect(run.results.map((x) => x.itemId)).toEqual([idOf(squash), idOf(gone), idOf(merged)]);
 
-    // Executed argv deep-equals PlanItem.argv for every item that ran.
-    expect(mutations()).toEqual([...(plan.items[0]?.argv ?? []), ...(plan.items[2]?.argv ?? [])]);
+    // Executed argv deep-equals PlanItem.argv for every command that ran.
+    expect(mutations()).toEqual([
+      ...(plan.items[0]?.argv ?? []),
+      plan.items[1]?.argv[1],
+      ...(plan.items[2]?.argv ?? []),
+    ]);
     // Two commands, two rows each.
     expect(auditFor(sys, idOf(squash))).toEqual([
       `started run=${run.runId}`,
@@ -647,9 +681,105 @@ describe('worktree items', () => {
       `started run=${run.runId}`,
       'exit=1',
     ]);
-    expect(auditFor(sys, idOf(gone))).toEqual(['already_gone']);
+    expect(auditFor(sys, idOf(gone))).toEqual([`started run=${run.runId}`, 'exit=0']);
     expect(r.fx.git(r.repo, ['branch', '--list', 'wt-squash'])).toContain('wt-squash');
+    expect(r.fx.git(r.repo, ['branch', '--list', 'wt-gone'])).toBe('');
     expect(r.fx.git(r.repo, ['branch', '--list', 'wt-merged'])).toBe('');
+    // Every one of them is gone from the scan result (partial kept only the branch).
+    expect([...(sys.scanUpdates[0]?.removedItemIds ?? [])].sort()).toEqual(
+      [idOf(squash), idOf(gone), idOf(merged)].sort(),
+    );
+  });
+
+  it('deletes the branch of every missing worktree of a repo, though the first prune drops them all', async () => {
+    const r = await gitRepo();
+    const a = await mergedWorktree(r, 'feat-a');
+    const b = await mergedWorktree(r, 'feat-b');
+    publish(r);
+    await rm(a, { recursive: true, force: true });
+    await rm(b, { recursive: true, force: true });
+    const volumesRoot = path.join(r.fx.root, 'Volumes');
+    const { entries } = await scanRepo(r, volumesRoot);
+    const sys = makeSystem(entries, { gitPath: r.fx.gitPath, volumesRoot });
+    const { plan, token } = await planAndConfirm(sys, [idOf(a), idOf(b)], 'remove_with_branch');
+    const gitDir = `${r.repo}/.git`;
+    expect(plan.items.map((i) => i.argv)).toEqual([
+      [
+        ['git', '-C', gitDir, 'worktree', 'prune'],
+        ['git', '-C', gitDir, 'branch', '-d', '--', 'feat-a'],
+      ],
+      [
+        ['git', '-C', gitDir, 'worktree', 'prune'],
+        ['git', '-C', gitDir, 'branch', '-d', '--', 'feat-b'],
+      ],
+    ]);
+
+    const run = await execute(sys, plan, token);
+    expect(run.results).toEqual([
+      { itemId: idOf(a), status: 'removed' },
+      { itemId: idOf(b), status: 'removed' },
+    ]);
+    // One prune (b's entry went with a's), then each confirmed branch delete, exactly.
+    expect(mutations()).toEqual([
+      ['git', '-C', gitDir, 'worktree', 'prune'],
+      ['git', '-C', gitDir, 'branch', '-d', '--', 'feat-a'],
+      ['git', '-C', gitDir, 'branch', '-d', '--', 'feat-b'],
+    ]);
+    expect(r.fx.git(r.repo, ['branch', '--list', 'feat-a', 'feat-b'])).toBe('');
+    expect(worktreePaths(r)).toEqual([r.repo]);
+    const started = `started run=${run.runId}`;
+    expect(auditFor(sys, idOf(a))).toEqual([started, 'exit=0', started, 'exit=0']);
+    expect(auditFor(sys, idOf(b))).toEqual([started, 'exit=0']);
+    expect(sys.registry.has(idOf(a))).toBe(false);
+    expect(sys.registry.has(idOf(b))).toBe(false);
+    expect(sys.scanUpdates).toEqual([{ removedItemIds: [idOf(a), idOf(b)], updatedWorktrees: [] }]);
+  });
+
+  it("re-checks the ref before a gone worktree's branch -d: moved is partial, deleted is already_gone, refused is partial", async () => {
+    const r = await gitRepo();
+    const a = await mergedWorktree(r, 'feat-a');
+    const moved = await mergedWorktree(r, 'feat-moved');
+    const deleted = await mergedWorktree(r, 'feat-deleted');
+    const squash = await squashWorktree(r, 'feat-squash');
+    publish(r);
+    for (const wt of [a, moved, deleted, squash]) await rm(wt, { recursive: true, force: true });
+    const volumesRoot = path.join(r.fx.root, 'Volumes');
+    const { entries } = await scanRepo(r, volumesRoot);
+    const sys = makeSystem(entries, { gitPath: r.fx.gitPath, volumesRoot });
+    const ids = [a, moved, deleted, squash].map(idOf);
+    const { plan, token } = await planAndConfirm(sys, ids, 'remove_with_branch');
+
+    // After confirmation: one branch moves to another commit, one is deleted.
+    const main = r.fx.git(r.repo, ['rev-parse', 'main~1']);
+    r.fx.git(r.repo, ['update-ref', 'refs/heads/feat-moved', main]);
+    r.fx.git(r.repo, ['update-ref', '-d', 'refs/heads/feat-deleted']);
+
+    const run = await execute(sys, plan, token);
+    const res = byId(run);
+    expect(res.get(ids[0] as string)?.status).toBe('removed');
+    expect(res.get(ids[1] as string)).toEqual({
+      itemId: ids[1],
+      status: 'partial',
+      reason: 'changed',
+    });
+    expect(res.get(ids[2] as string)).toEqual({ itemId: ids[2], status: 'already_gone' });
+    expect(res.get(ids[3] as string)).toMatchObject({
+      status: 'partial',
+      reason: 'command_failed',
+    });
+    expect(res.get(ids[3] as string)?.stderrSummary).toMatch(/not fully merged/i);
+
+    const gitDir = `${r.repo}/.git`;
+    expect(mutations()).toEqual([
+      ['git', '-C', gitDir, 'worktree', 'prune'],
+      ['git', '-C', gitDir, 'branch', '-d', '--', 'feat-a'],
+      ['git', '-C', gitDir, 'branch', '-d', '--', 'feat-squash'],
+    ]);
+    expect(r.fx.git(r.repo, ['rev-parse', 'feat-moved'])).toBe(main);
+    expect(r.fx.git(r.repo, ['branch', '--list', 'feat-squash'])).toContain('feat-squash');
+    expect(auditFor(sys, ids[1] as string)).toEqual(['partial:changed']);
+    expect(auditFor(sys, ids[2] as string)).toEqual(['already_gone']);
+    expect(auditFor(sys, ids[3] as string)).toEqual([`started run=${run.runId}`, 'exit=1']);
   });
 
   it('prunes a missing worktree after the mount check', async () => {
@@ -697,7 +827,24 @@ describe('worktree items', () => {
     r.fx.git(wt, ['push', '-q', 'origin', 'build']);
     await mkdir(path.join(wt, 'node_modules', 'pkg'), { recursive: true });
     await writeFile(path.join(wt, 'node_modules', 'pkg', 'index.js'), 'x'.repeat(10_000));
-    const { entries } = await scanRepo(r);
+    const scanned = await scanRepo(r);
+    // Sizes as the scanner would have measured them.
+    const entries = scanned.entries.map((e): RegisteredWorktree =>
+      e.itemId === idOf(wt)
+        ? {
+            ...e,
+            item: {
+              ...e.item,
+              sizeBytes: 12_000,
+              breakdown: [
+                { path: 'node_modules', sizeBytes: 10_000 },
+                { path: 'src', sizeBytes: 2_000 },
+              ],
+              buildDirs: [{ name: 'node_modules', path: 'node_modules', sizeBytes: 10_000 }],
+            },
+          }
+        : e,
+    );
     const sys = makeSystem(entries, { gitPath: r.fx.gitPath });
     const { plan, token } = await planAndConfirm(sys, [idOf(wt)], 'clear_build_dirs');
     expect(plan.items[0]?.deletePaths).toEqual([path.join(wt, 'node_modules')]);
@@ -708,8 +855,14 @@ describe('worktree items', () => {
     expect(existsSync(wt)).toBe(true);
     expect(mutations()).toEqual([]);
     expect(vi.mocked(rm).mock.calls.map((c) => c[0])).toContain(path.join(wt, 'node_modules'));
-    // The worktree itself stays in the registry.
-    expect(sys.registry.has(idOf(wt))).toBe(true);
+    // The worktree itself stays in the registry and the scan result, with its new sizes.
+    const after = sys.registry.getWorktree(idOf(wt))?.item;
+    expect(after).toMatchObject({
+      sizeBytes: 2_000,
+      breakdown: [{ path: 'src', sizeBytes: 2_000 }],
+      buildDirs: [],
+    });
+    expect(sys.scanUpdates).toEqual([{ removedItemIds: [], updatedWorktrees: [after] }]);
     expect(auditFor(sys, idOf(wt))).toEqual([`started run=${run.runId}`, 'removed']);
   });
 });
@@ -762,6 +915,26 @@ describe('docker items', () => {
     expect(sys.cache.invalidateDockerItems).toHaveBeenCalled();
     expect(sys.registry.has(`dk:image:${IMAGE_ID}`)).toBe(false);
     expect(sys.registry.has('dk:action:builder-prune')).toBe(true);
+    // Removed objects leave the scan result; the bulk action row stays.
+    expect([...(sys.scanUpdates[0]?.removedItemIds ?? [])].sort()).toEqual(
+      [`dk:container:${CONTAINER_ID}`, `dk:image:${IMAGE_ID}`, `dk:volume:${VOLUME}`].sort(),
+    );
+  });
+
+  it('skips a Docker item whose fresh verdict needs an override that was never granted', async () => {
+    const sys = makeSystem(dockerWorld());
+    const { plan, token } = await planAndConfirm(sys, [`dk:volume:${VOLUME}`]);
+    expect(plan.items[0]?.evaluation.needsOverride).toBe(false);
+    // The policy changes between confirm and execute.
+    drift.dockerNeedsOverride = true;
+    const run = await execute(sys, plan, token);
+    expect(run.results).toEqual([
+      { itemId: `dk:volume:${VOLUME}`, status: 'skipped_blocked', reason: 'not_confirmed' },
+    ]);
+    expect(mutations()).toEqual([]);
+    expect(docker.objects.has(`volume:${VOLUME}`)).toBe(true);
+    expect(auditFor(sys, `dk:volume:${VOLUME}`)).toEqual(['skipped_blocked:not_confirmed']);
+    expect(sys.scanUpdates).toEqual([]);
   });
 
   it('marks every Docker item skipped_changed when the daemon ID changed', async () => {
@@ -980,6 +1153,40 @@ describe('cancel, current and the quit guard', () => {
     const sink = cleanupEventSink({ emit } as never);
     sink.emitResult({ runId: 'r', results: [], worktreeFreedBytes: 0, dockerReclaimedBytes: 0 });
     expect(emit).toHaveBeenCalledWith('cleanup:result', expect.objectContaining({ runId: 'r' }));
+  });
+});
+
+describe('withBuildDirsCleared', () => {
+  const item = {
+    sizeBytes: 1_000,
+    breakdown: [
+      { path: 'node_modules', sizeBytes: 300 },
+      { path: 'packages', sizeBytes: 500 },
+      { path: 'src', sizeBytes: 200 },
+    ],
+    buildDirs: [
+      { name: 'node_modules', path: 'node_modules', sizeBytes: 300 },
+      { name: 'node_modules', path: 'node_modules/x/node_modules', sizeBytes: 50 },
+      { name: 'dist', path: 'packages/a/dist', sizeBytes: 120 },
+      { name: 'dist', path: 'packages/b/dist', sizeBytes: 80 },
+    ],
+  } as unknown as WorktreeItem;
+
+  it('drops cleared dirs (and dirs inside them) and takes their size off once', () => {
+    const out = withBuildDirsCleared(item, ['node_modules', 'packages/a/dist']);
+    expect(out.sizeBytes).toBe(1_000 - 300 - 120);
+    expect(out.breakdown).toEqual([
+      { path: 'packages', sizeBytes: 380 },
+      { path: 'src', sizeBytes: 200 },
+    ]);
+    expect(out.buildDirs.map((d) => d.path)).toEqual(['packages/b/dist']);
+  });
+
+  it('returns the same item when nothing listed was cleared, and never goes below zero', () => {
+    expect(withBuildDirsCleared(item, [])).toBe(item);
+    expect(withBuildDirsCleared(item, ['target'])).toBe(item);
+    const tiny = { ...item, sizeBytes: 10 } as WorktreeItem;
+    expect(withBuildDirsCleared(tiny, ['node_modules']).sizeBytes).toBe(0);
   });
 });
 

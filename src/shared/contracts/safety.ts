@@ -39,6 +39,8 @@ export const ReasonCodeSchema = z.enum([
   'database_image',
   'unreferenced_no_signal',
   'daemon_unavailable',
+  /** The worktree's git repository could not be resolved, so no command can be built for it. */
+  'repo_unresolved',
 ]);
 export type ReasonCode = z.infer<typeof ReasonCodeSchema>;
 

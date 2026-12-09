@@ -65,6 +65,12 @@ export interface PlanRegistryDeps {
   readDockerReclaimable: (context: string) => Promise<Reclaimable | null>;
   /** Qualified build-dir candidates of a worktree root. See createBuildDirLister. */
   listBuildDirCandidates: (root: string) => Promise<readonly BuildDirCandidate[]>;
+  /**
+   * Resolves a worktree's absolute, real git common dir (read-only `rev-parse
+   * --git-common-dir`); null when it cannot. Used when the scan stored an empty one. Without
+   * it such a worktree is blocked with repo_unresolved.
+   */
+  resolveRepoCommonDir?: (realpath: string) => Promise<string | null>;
   now?: () => number;
   newPlanId?: () => string;
 }
@@ -117,6 +123,14 @@ export function computePlanHash(body: { planId: string; items: readonly PlanItem
 
 function planKind(entry: RegisteredItem): PlanItemKind {
   return entry.kind === 'worktree' ? 'worktree' : `docker_${entry.dockerKind}`;
+}
+
+/** A worktree whose repository could not be resolved: blocked, with a reason the UI shows. */
+function repoUnresolved(evaluation: SafetyEvaluation): SafetyEvaluation {
+  return {
+    ...failClosed(evaluation),
+    reasons: ['repo_unresolved', ...evaluation.reasons.filter((r) => r !== 'repo_unresolved')],
+  };
 }
 
 /** A plan item that cannot be turned into a valid command is kept, but blocked. */
@@ -364,27 +378,32 @@ export class PlanRegistry {
         }
       }
     } else if (evaluation.removable) {
-      try {
-        argv = [
-          worktreeRemovalArgv(
-            entry.repoCommonDir,
-            entry.realpath,
-            evaluation.reasons,
-            requiredForceCount(evaluation.reasons),
-          ),
-        ];
-        // A branch that cannot be named safely is left alone; the sheet shows exactly what runs.
-        if (
-          action === 'remove_with_branch' &&
-          item.branch !== null &&
-          !item.flags.detached &&
-          isDeletableBranchName(item.branch)
-        ) {
-          argv.push(gitBranchDeleteArgv(entry.repoCommonDir, item.branch));
+      const commonDir = await this.commonDirOf(entry);
+      if (commonDir === null) {
+        evaluation = repoUnresolved(evaluation);
+      } else {
+        try {
+          argv = [
+            worktreeRemovalArgv(
+              commonDir,
+              entry.realpath,
+              evaluation.reasons,
+              requiredForceCount(evaluation.reasons),
+            ),
+          ];
+          // A branch that cannot be named safely is left alone; the sheet shows exactly what runs.
+          if (
+            action === 'remove_with_branch' &&
+            item.branch !== null &&
+            !item.flags.detached &&
+            isDeletableBranchName(item.branch)
+          ) {
+            argv.push(gitBranchDeleteArgv(commonDir, item.branch));
+          }
+        } catch {
+          evaluation = failClosed(evaluation);
+          argv = [];
         }
-      } catch {
-        evaluation = failClosed(evaluation);
-        argv = [];
       }
     }
 
@@ -406,6 +425,22 @@ export class PlanRegistry {
       fingerprint: entry.fingerprint,
       requiredControls: requiredControlsFor(evaluation, details, undefined),
     };
+  }
+
+  /**
+   * The repo's git common dir: the scanned one, else resolved now (read-only). null when it
+   * cannot be resolved to a clean absolute path; the executor's fresh read must later agree.
+   */
+  private async commonDirOf(entry: RegisteredWorktree): Promise<string | null> {
+    if (entry.repoCommonDir !== '') return entry.repoCommonDir;
+    const resolve = this.deps.resolveRepoCommonDir;
+    if (resolve === undefined) return null;
+    try {
+      const dir = await resolve(entry.realpath);
+      return dir !== null && isUsableRoot(dir) ? dir : null;
+    } catch {
+      return null;
+    }
   }
 
   private buildDockerItem(

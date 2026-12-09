@@ -92,6 +92,8 @@ const REASON_COPY: Record<ReasonCode, string> = {
   database_image: 'It looks like a database image.',
   unreferenced_no_signal: 'Nothing is using it, but nothing marks it as safe to discard either.',
   daemon_unavailable: 'Docker is not responding, so its state cannot be checked.',
+  repo_unresolved:
+    'Its Git repository could not be located, so it cannot be checked or removed. Rescan and try again.',
 };
 
 /** Fixed, app-authored explanation for a reason code. Never includes item text. */

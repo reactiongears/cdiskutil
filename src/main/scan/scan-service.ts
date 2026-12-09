@@ -86,6 +86,14 @@ export interface ScanServiceOptions {
 
 export type ScanStartStatus = 'started' | 'cached' | 'already_running';
 
+/** What a cleanup run changed, for the current scan result. */
+export interface CleanupScanUpdate {
+  /** Items that no longer exist (removed, already gone, or a worktree whose branch was kept). */
+  removedItemIds: readonly string[];
+  /** Worktrees whose build dirs were cleared: their new sizes, breakdown and buildDirs. */
+  updatedWorktrees: readonly WorktreeItem[];
+}
+
 export interface ScanCurrent {
   running: boolean;
   progress: ScanProgress | null;
@@ -101,6 +109,13 @@ export interface ScanService {
   isScanning(): boolean;
   /** Fires once per completed scan (not for a cancelled or failed one). */
   onScanCompleted(listener: (result: ScanResult) => void): () => void;
+  /**
+   * After a cleanup: drops removed items from, and replaces cleared worktrees in, the current
+   * result, then emits it as a final scan:result with the same scannedAt (so the renderer
+   * reconciles without treating it as a new scan). Not a scan: plans are not made stale and
+   * no completion listener fires. No-op without a current result.
+   */
+  applyCleanupResult(update: CleanupScanUpdate): void;
 }
 
 const ScanMetaSchema = z.strictObject({
@@ -363,6 +378,26 @@ class ScanServiceImpl implements ScanService {
   onScanCompleted(listener: (result: ScanResult) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  applyCleanupResult(update: CleanupScanUpdate): void {
+    const latest = this.latest;
+    if (latest === null) return;
+    const removed = new Set(update.removedItemIds);
+    const updated = new Map(update.updatedWorktrees.map((w) => [w.itemId, w]));
+    if (removed.size === 0 && updated.size === 0) return;
+    const next: ScanResult = {
+      ...latest,
+      final: true,
+      worktrees: latest.worktrees
+        .filter((w) => !removed.has(w.itemId))
+        .map((w) => updated.get(w.itemId) ?? w),
+      dockerItems: latest.dockerItems.filter((d) => !removed.has(d.itemId)),
+    };
+    this.latest = next;
+    // A cleanup holds the OperationLock, so no scan runs; if one somehow did, its own final
+    // result replaces this one and must not be interleaved with it.
+    if (this.run === null) this.emitResult(next);
   }
 
   // ---- cache
@@ -691,7 +726,8 @@ class ScanServiceImpl implements ScanService {
             const dir = await resolve(w.realpath);
             if (dir !== null) out.set(w.item.itemId, dir);
           } catch {
-            // Left empty: the executor resolves it again before it acts.
+            // Left empty: plan:create resolves it on demand and blocks the item
+            // (repo_unresolved) when it still cannot be resolved.
           }
         }),
       );

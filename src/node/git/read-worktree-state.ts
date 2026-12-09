@@ -145,7 +145,13 @@ export function supportsSquashCheck(version: GitVersion | null): boolean {
   return version.major > 2 || (version.major === 2 && version.minor >= 38);
 }
 
-const FLAG_KEYS: readonly (keyof WorktreeFlags)[] = [
+/**
+ * Flags that identify a worktree's state. `stale` is left out on purpose: it depends on the
+ * clock (`now - lastTouched`), so a plan built from a cached scan would otherwise turn
+ * skipped_changed just because the stale threshold passed. Staleness is still re-evaluated
+ * at execute time; it never changes the argv.
+ */
+const FINGERPRINT_FLAG_KEYS: readonly Exclude<keyof WorktreeFlags, 'stale'>[] = [
   'primary',
   'merged',
   'dirty',
@@ -154,10 +160,9 @@ const FLAG_KEYS: readonly (keyof WorktreeFlags)[] = [
   'locked',
   'prunable',
   'missing',
-  'stale',
 ];
 
-/** Identity of a worktree's safety-relevant state; any change means "re-check". */
+/** Identity of a worktree's safety-relevant state; any change means "re-check". Clock-free. */
 export function worktreeFingerprint(
   realpathValue: string,
   headSha: string,
@@ -168,11 +173,11 @@ export function worktreeFingerprint(
   const canonical = JSON.stringify([
     realpathValue,
     headSha,
-    FLAG_KEYS.map((k) => flags[k]),
+    FINGERPRINT_FLAG_KEYS.map((k) => flags[k]),
     dirtyFileCount,
     operationInProgress,
   ]);
-  return `wt1:${createHash('sha256').update(canonical).digest('hex')}`;
+  return `wt2:${createHash('sha256').update(canonical).digest('hex')}`;
 }
 
 /** The evaluateSafety input for a worktree state. */

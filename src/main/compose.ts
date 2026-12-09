@@ -165,6 +165,7 @@ export function compose(options: ComposeOptions): Composition {
   const scanner: ScannerClient =
     options.scanner ?? (scannerHost as NonNullable<typeof scannerHost>);
 
+  const resolveRepoCommonDir = createCommonDirResolver(() => tools.currentPaths().gitPath);
   const scan = createScanService({
     cache,
     lock,
@@ -178,7 +179,7 @@ export function compose(options: ComposeOptions): Composition {
     emitResult: (result) => {
       gateway.emit('scan:result', result);
     },
-    resolveRepoCommonDir: createCommonDirResolver(() => tools.currentPaths().gitPath),
+    resolveRepoCommonDir,
     ...clock,
   });
 
@@ -193,6 +194,7 @@ export function compose(options: ComposeOptions): Composition {
     listBuildDirCandidates: createBuildDirLister({
       getGitPath: () => tools.currentPaths().gitPath,
     }),
+    resolveRepoCommonDir,
     ...clock,
   });
   const confirmations = createConfirmationService(plans, clock);
@@ -211,6 +213,7 @@ export function compose(options: ComposeOptions): Composition {
         ? { contextName: docker.contextName, daemonId: docker.daemonId }
         : null;
     },
+    applyToScan: (update) => scan.applyCleanupResult(update),
     homeDir: options.homeDir,
     ...cleanupEventSink(gateway),
     ...clock,
