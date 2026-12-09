@@ -176,14 +176,24 @@ function makeClient(handler: ChildHandler, claude?: ToolStatus) {
 }
 
 describe('prepareEmptyCwd', () => {
-  it('creates a 0700 directory and empties stray entries', async () => {
+  it('creates a 0700 directory', async () => {
+    const dir = path.join(tmp, AGENT_EMPTY_CWD_NAME);
+    expect(await prepareEmptyCwd(tmp)).toBe(dir);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+  });
+
+  it('renames a non-empty directory aside instead of deleting anything', async () => {
     const dir = path.join(tmp, AGENT_EMPTY_CWD_NAME);
     fs.mkdirSync(dir, { mode: 0o755 });
     fs.writeFileSync(path.join(dir, 'stray.txt'), 'x');
     fs.mkdirSync(path.join(dir, 'nested'));
-    expect(await prepareEmptyCwd(tmp)).toBe(dir);
+    expect(await prepareEmptyCwd(tmp, undefined, () => 1234)).toBe(dir);
     expect(fs.readdirSync(dir)).toEqual([]);
     expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+    const stale = `${dir}.stale-1234`;
+    expect(fs.readFileSync(path.join(stale, 'stray.txt'), 'utf8')).toBe('x');
+    expect(fs.existsSync(path.join(stale, 'nested'))).toBe(true);
   });
 
   it('refuses a symlink in place of the directory', async () => {

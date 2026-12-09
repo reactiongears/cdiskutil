@@ -70,7 +70,7 @@ export interface AgentHostClientOptions {
   userData: string;
   home: string;
   /** Replaces the node:fs/promises calls used for the empty cwd (tests). */
-  fs?: Pick<typeof fsp, 'mkdir' | 'chmod' | 'lstat' | 'readdir' | 'rm'>;
+  fs?: Pick<typeof fsp, 'mkdir' | 'chmod' | 'lstat' | 'readdir' | 'rename'>;
   configureTimeoutMs?: number;
 }
 
@@ -102,23 +102,31 @@ function unavailable(message: string): IpcError {
 }
 
 /**
- * Creates <userData>/agent-empty-cwd (0700) and leaves it empty: a stray entry would be visible
- * to a session whose cwd it is, so entries are removed and the result is verified.
+ * Creates <userData>/agent-empty-cwd (0700) and guarantees it is empty: a stray entry would be
+ * visible to a session whose cwd it is. Nothing is ever deleted here (fs.rm is reserved for the
+ * build-dirs and scratch-dir modules): a non-empty directory is renamed aside to
+ * agent-empty-cwd.stale-<timestamp> and a fresh empty one is created in its place.
  */
 export async function prepareEmptyCwd(
   userData: string,
   fs: NonNullable<AgentHostClientOptions['fs']> = fsp,
+  now: () => number = Date.now,
 ): Promise<string> {
   const dir = path.join(userData, AGENT_EMPTY_CWD_NAME);
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  const st = await fs.lstat(dir);
+  let st = await fs.lstat(dir);
   if (st.isSymbolicLink() || !st.isDirectory()) {
     throw unavailable('agent working directory is not a plain directory');
   }
-  await fs.chmod(dir, 0o700);
-  for (const entry of await fs.readdir(dir)) {
-    await fs.rm(path.join(dir, entry), { recursive: true, force: true });
+  if ((await fs.readdir(dir)).length > 0) {
+    await fs.rename(dir, `${dir}.stale-${now()}`);
+    await fs.mkdir(dir, { mode: 0o700 });
+    st = await fs.lstat(dir);
+    if (st.isSymbolicLink() || !st.isDirectory()) {
+      throw unavailable('agent working directory is not a plain directory');
+    }
   }
+  await fs.chmod(dir, 0o700);
   if ((await fs.readdir(dir)).length > 0) {
     throw unavailable('agent working directory could not be emptied');
   }
