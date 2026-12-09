@@ -1,0 +1,19 @@
+/* Layout for a virtualized table body: a bounded scroller, a sticky header, spacer rows. */
+
+.scroller {
+  max-height: min(70vh, 720px);
+  overflow-y: auto;
+}
+
+.head th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Two classes beat the screens' `.table tbody td` padding and border. */
+.spacerRow > .spacerCell {
+  height: var(--virtual-spacer-height, 0);
+  padding: 0;
+  border-bottom: none;
+}

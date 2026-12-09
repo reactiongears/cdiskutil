@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ItemId, WorktreeItem } from '@shared/contracts';
 import { formatBytes, formatRelativeTime, middleEllipsis } from '@lib/format/format';
 import { reasonCopy } from '@lib/safety/display';
 import { cx } from '../../components/cx';
 import { SelectAllCheckbox } from '../../components/table/select-all-checkbox';
 import { SortableHeader } from '../../components/table/sortable-header';
+import { useVirtualRows, type VirtualRowAttrs } from '../../components/table/use-virtual-rows';
+import { VirtualSpacer } from '../../components/table/virtual-spacer';
 import { useKeyedResource } from '../../hooks/use-keyed-resource';
 import { useClient } from '../../ipc/client';
 import {
@@ -20,6 +22,7 @@ import {
 import styles from './worktrees.module.css';
 
 const PATH_MAX_CHARS = 44;
+const COLUMN_COUNT = 6;
 
 export interface WorktreeTableProps {
   rows: readonly WorktreeItem[];
@@ -93,6 +96,7 @@ function Row({
   active,
   now,
   summaryAutoGenerate,
+  rowAttrs,
   onToggleRow,
   onActivate,
 }: {
@@ -101,6 +105,7 @@ function Row({
   active: boolean;
   now: number;
   summaryAutoGenerate: boolean;
+  rowAttrs: VirtualRowAttrs;
   onToggleRow: (itemId: ItemId) => void;
   onActivate: (itemId: ItemId) => void;
 }): ReactNode {
@@ -110,7 +115,7 @@ function Row({
   const badge = badgeText(item);
   const facts = stateFacts(item);
   return (
-    <tr className={cx(selected && styles.rowSelected, active && styles.rowActive)}>
+    <tr className={cx(selected && styles.rowSelected, active && styles.rowActive)} {...rowAttrs}>
       <td className={styles.checkCell}>
         <input
           type="checkbox"
@@ -178,12 +183,20 @@ export function WorktreeTable({
 }: WorktreeTableProps): ReactNode {
   const selectable = rows.filter((row) => row.safety.removable);
   const selectedCount = selectable.filter((row) => selection.has(row.itemId)).length;
+  const getKey = useCallback((index: number) => rows[index]?.itemId ?? String(index), [rows]);
+  const virtual = useVirtualRows(rows.length, getKey);
   return (
-    <div className={styles.tableWrap} role="region" aria-label="Worktrees table" tabIndex={0}>
-      <table className={styles.table}>
+    <div
+      ref={virtual.scrollRef}
+      className={cx(styles.tableWrap, virtual.wrapClassName)}
+      role="region"
+      aria-label="Worktrees table"
+      tabIndex={0}
+    >
+      <table className={styles.table} aria-rowcount={virtual.ariaRowCount}>
         <caption className={styles.srOnly}>Worktrees</caption>
-        <thead>
-          <tr>
+        <thead className={virtual.headClassName}>
+          <tr aria-rowindex={virtual.ariaRowCount ? 1 : undefined}>
             <th scope="col" className={styles.checkCell}>
               <SelectAllCheckbox
                 label="Select all worktrees"
@@ -205,18 +218,29 @@ export function WorktreeTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((item) => (
-            <Row
-              key={item.itemId}
-              item={item}
-              selected={selection.has(item.itemId)}
-              active={item.itemId === activeId}
-              now={now}
-              summaryAutoGenerate={summaryAutoGenerate}
-              onToggleRow={onToggleRow}
-              onActivate={onActivate}
-            />
-          ))}
+          {virtual.virtualized ? (
+            <VirtualSpacer height={virtual.topPad} colSpan={COLUMN_COUNT} />
+          ) : null}
+          {virtual.indexes.map((index) => {
+            const item = rows[index];
+            if (!item) return null;
+            return (
+              <Row
+                key={item.itemId}
+                item={item}
+                selected={selection.has(item.itemId)}
+                active={item.itemId === activeId}
+                now={now}
+                summaryAutoGenerate={summaryAutoGenerate}
+                rowAttrs={virtual.rowAttrs(index)}
+                onToggleRow={onToggleRow}
+                onActivate={onActivate}
+              />
+            );
+          })}
+          {virtual.virtualized ? (
+            <VirtualSpacer height={virtual.bottomPad} colSpan={COLUMN_COUNT} />
+          ) : null}
         </tbody>
       </table>
     </div>

@@ -1,10 +1,16 @@
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import type { DockerItem, ItemId } from '@shared/contracts';
 import { formatBytes } from '@lib/format/format';
 import { reasonCopy } from '@lib/safety/display';
 import { cx } from '../../components/cx';
 import { SelectAllCheckbox } from '../../components/table/select-all-checkbox';
 import { SortableHeader } from '../../components/table/sortable-header';
+import {
+  useVirtualRows,
+  type VirtualRowAttrs,
+  type VirtualRows,
+} from '../../components/table/use-virtual-rows';
+import { VirtualSpacer } from '../../components/table/virtual-spacer';
 import {
   activity,
   displayName,
@@ -18,6 +24,8 @@ import {
 } from './docker-format';
 import styles from './docker.module.css';
 
+const OBJECT_COLUMNS = 6;
+const CONTAINER_COLUMNS = 5;
 const VERDICT_ICON = { Safe: '✓', Review: '?', Keep: '◆' } as const;
 
 export interface DockerTableProps {
@@ -40,6 +48,7 @@ interface RowProps {
   item: DockerItem;
   selected: boolean;
   active: boolean;
+  rowAttrs?: VirtualRowAttrs;
   onToggleRow: (itemId: ItemId) => void;
   onActivate: (itemId: ItemId) => void;
 }
@@ -155,10 +164,25 @@ function SelectHeader({
   );
 }
 
-function TableFrame({ label, children }: { label: string; children: ReactNode }): ReactNode {
+function TableFrame({
+  label,
+  virtual,
+  children,
+}: {
+  label: string;
+  /** Present on tables that may window their rows. */
+  virtual?: VirtualRows;
+  children: ReactNode;
+}): ReactNode {
   return (
-    <div className={styles.tableWrap} role="region" aria-label={`${label} table`} tabIndex={0}>
-      <table className={styles.table}>
+    <div
+      ref={virtual?.scrollRef}
+      className={cx(styles.tableWrap, virtual?.wrapClassName)}
+      role="region"
+      aria-label={`${label} table`}
+      tabIndex={0}
+    >
+      <table className={styles.table} aria-rowcount={virtual?.ariaRowCount}>
         <caption className={styles.srOnly}>{label}</caption>
         {children}
       </table>
@@ -185,12 +209,13 @@ function ObjectRow({
   active,
   now,
   caption,
+  rowAttrs,
   onToggleRow,
   onActivate,
 }: RowProps & { now: number; caption: string }): ReactNode {
   const when = activity(item, now);
   return (
-    <tr className={rowClass(selected, active)}>
+    <tr className={rowClass(selected, active)} {...rowAttrs}>
       <CheckCell item={item} selected={selected} onToggleRow={onToggleRow} />
       <NameCell item={item} active={active} caption={caption} onActivate={onActivate} />
       <td className={styles.usedBy}>{usedBy(item)}</td>
@@ -204,6 +229,17 @@ function ObjectRow({
       <SizeCell item={item} />
     </tr>
   );
+}
+
+/** Windowing for a table of Docker rows, keyed by item id. */
+function useDockerVirtualRows(rows: readonly DockerItem[]): VirtualRows {
+  const getKey = useCallback((index: number) => rows[index]?.itemId ?? String(index), [rows]);
+  return useVirtualRows(rows.length, getKey);
+}
+
+/** The header row's `aria-rowindex`; set only while the body is windowed. */
+function headRowIndex(virtual: VirtualRows): number | undefined {
+  return virtual.ariaRowCount ? 1 : undefined;
 }
 
 interface ObjectTableProps extends SortableDockerTableProps {
@@ -232,10 +268,11 @@ function ObjectTable({
   onToggleAll,
   onActivate,
 }: ObjectTableProps): ReactNode {
+  const virtual = useDockerVirtualRows(rows);
   return (
-    <TableFrame label={label}>
-      <thead>
-        <tr>
+    <TableFrame label={label} virtual={virtual}>
+      <thead className={virtual.headClassName}>
+        <tr aria-rowindex={headRowIndex(virtual)}>
           <SelectHeader
             label={selectAllLabel}
             rows={rows}
@@ -250,18 +287,29 @@ function ObjectTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((item) => (
-          <ObjectRow
-            key={item.itemId}
-            item={item}
-            selected={selection.has(item.itemId)}
-            active={item.itemId === activeId}
-            now={now}
-            caption={caption(item)}
-            onToggleRow={onToggleRow}
-            onActivate={onActivate}
-          />
-        ))}
+        {virtual.virtualized ? (
+          <VirtualSpacer height={virtual.topPad} colSpan={OBJECT_COLUMNS} />
+        ) : null}
+        {virtual.indexes.map((index) => {
+          const item = rows[index];
+          if (!item) return null;
+          return (
+            <ObjectRow
+              key={item.itemId}
+              item={item}
+              selected={selection.has(item.itemId)}
+              active={item.itemId === activeId}
+              now={now}
+              caption={caption(item)}
+              rowAttrs={virtual.rowAttrs(index)}
+              onToggleRow={onToggleRow}
+              onActivate={onActivate}
+            />
+          );
+        })}
+        {virtual.virtualized ? (
+          <VirtualSpacer height={virtual.bottomPad} colSpan={OBJECT_COLUMNS} />
+        ) : null}
       </tbody>
     </TableFrame>
   );
@@ -295,9 +343,16 @@ export function ImagesTable(props: SortableDockerTableProps): ReactNode {
   );
 }
 
-function ContainerRow({ item, selected, active, onToggleRow, onActivate }: RowProps): ReactNode {
+function ContainerRow({
+  item,
+  selected,
+  active,
+  rowAttrs,
+  onToggleRow,
+  onActivate,
+}: RowProps): ReactNode {
   return (
-    <tr className={rowClass(selected, active)}>
+    <tr className={rowClass(selected, active)} {...rowAttrs}>
       <CheckCell item={item} selected={selected} onToggleRow={onToggleRow} />
       <NameCell
         item={item}
@@ -328,10 +383,11 @@ export function ContainersTable({
   onToggleAll,
   onActivate,
 }: SortableDockerTableProps): ReactNode {
+  const virtual = useDockerVirtualRows(rows);
   return (
-    <TableFrame label="Containers">
-      <thead>
-        <tr>
+    <TableFrame label="Containers" virtual={virtual}>
+      <thead className={virtual.headClassName}>
+        <tr aria-rowindex={headRowIndex(virtual)}>
           <SelectHeader
             label="Select all containers"
             rows={rows}
@@ -345,16 +401,27 @@ export function ContainersTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((item) => (
-          <ContainerRow
-            key={item.itemId}
-            item={item}
-            selected={selection.has(item.itemId)}
-            active={item.itemId === activeId}
-            onToggleRow={onToggleRow}
-            onActivate={onActivate}
-          />
-        ))}
+        {virtual.virtualized ? (
+          <VirtualSpacer height={virtual.topPad} colSpan={CONTAINER_COLUMNS} />
+        ) : null}
+        {virtual.indexes.map((index) => {
+          const item = rows[index];
+          if (!item) return null;
+          return (
+            <ContainerRow
+              key={item.itemId}
+              item={item}
+              selected={selection.has(item.itemId)}
+              active={item.itemId === activeId}
+              rowAttrs={virtual.rowAttrs(index)}
+              onToggleRow={onToggleRow}
+              onActivate={onActivate}
+            />
+          );
+        })}
+        {virtual.virtualized ? (
+          <VirtualSpacer height={virtual.bottomPad} colSpan={CONTAINER_COLUMNS} />
+        ) : null}
       </tbody>
     </TableFrame>
   );
