@@ -21,7 +21,7 @@ import { AgentHostResponseSchema } from '@shared/contracts';
 import { createMemoryPortPair, createRpcEndpoint } from '@node/rpc/port-rpc';
 import { ChatManager, runChatSession } from '../chat-session';
 import { CHAT_TOOL_NAMES, CHAT_TOOLS_SERVER_NAME, createChatToolsServer } from '../chat-tools';
-import { buildChatPrompt, UNTRUSTED_CLOSE } from '../prompts';
+import { buildChatPrompt, CHAT_SYSTEM_PROMPT, UNTRUSTED_CLOSE } from '../prompts';
 import {
   BUILTIN_TOOL_NAMES,
   buildHardenedOptions,
@@ -274,6 +274,18 @@ describe('chat prompt', () => {
     expect(prompt.match(/<untrusted_data /g)).toHaveLength(1);
     expect(prompt.match(new RegExp(UNTRUSTED_CLOSE, 'g'))).toHaveLength(1);
     expect(prompt.endsWith('and now?')).toBe(true);
+  });
+});
+
+describe('chat system prompt', () => {
+  it('tells the model to turn removal requests into a plan, never claim deletion, and skip blocked items', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain('call list_items');
+    expect(CHAT_SYSTEM_PROMPT).toContain('call plan_cleanup');
+    expect(CHAT_SYSTEM_PROMPT).toContain('Never include an item with removable=false');
+    expect(CHAT_SYSTEM_PROMPT).toContain('Include Safe items by default');
+    expect(CHAT_SYSTEM_PROMPT).toContain('never overrule');
+    expect(CHAT_SYSTEM_PROMPT).toContain('Never say or imply that anything has been deleted');
+    expect(CHAT_SYSTEM_PROMPT).toContain('<untrusted_data>');
   });
 });
 

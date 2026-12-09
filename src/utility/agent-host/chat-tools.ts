@@ -108,7 +108,7 @@ export function createChatToolsServer(ctx: ChatToolsContext): McpSdkServerConfig
       ),
       tool(
         'plan_cleanup',
-        'Build a cleanup plan for existing items. This only prepares a plan for the user to review and confirm in the app; nothing is deleted. Every id must come from list_items or get_item_details.',
+        'Create a cleanup plan for the user to review. It never deletes anything: the user confirms the plan in the app. itemIds must be ids returned by list_items or get_item_details, and only removable items. action is one of remove, remove_with_branch (worktree and its branch) or clear_build_dirs (build directories only).',
         {
           itemIds: z.array(z.string().min(1).max(4096)).min(1).max(CHAT_PLAN_ITEMS_MAX),
           action: CleanupActionSchema,

@@ -69,6 +69,15 @@ Driven against the built app (smoke-mode build, Electron, `CDU_DEV_ROOTS` = the 
 - No cleanup ran: no plan was created, nothing was confirmed, and the fixture directories were intact afterwards.
 - Finding: with an empty `HOME` the CLI reported signed out (`auth:status` = `signed_out`, summaries `auth_required`, chat `AUTH_REQUIRED`). The macOS login keychain is found through `$HOME/Library` as well as `$USER`. The check passed once the empty `HOME` held a symlink `Library` -> the real `~/Library` (the scan stayed on the empty home, so no repos were discovered from Claude project logs). A packaged app uses the real `HOME`, so this only matters for isolated test runs.
 
+Live re-check of the chat plan flow (2026-12-09, after the chat system prompt and `plan_cleanup` description were rewritten to say the assistant turns removal requests into a plan): **pass.**
+
+Same setup as above (smoke build, fixture from `scripts/make-smoke-fixture.sh`, `CDU_DEV_ROOTS`, empty `HOME` holding a `Library` symlink, driven over CDP through `window.cdu`). Exactly one chat message: "Clean up the worktrees that are safe to remove."
+
+- Events: `message_start`, `tool_use` (`list_items`), `tool_result` (ok), `tool_use` (`plan_cleanup`), **`plan`** (planId `244277a0-85b4-4efd-84c3-cb9139cd349f`), `tool_result` (ok), text deltas, `done`; no error.
+- `plan:get` returned two items, both `removable: true`, verdict Safe, no override or typed confirm: `alpha · merged` (`wt-merged`) and `alpha · squash` (`wt-squash`), each with a single `git worktree remove` argv. The dirty, unpushed, build and beta worktrees and the main worktrees were not in the plan.
+- The reply summarised the plan (2 worktrees, about 356 KB), said "Nothing has been deleted yet. Review the plan in the app and confirm it there", and named the excluded Review and Keep items.
+- Nothing ran: `plan:confirm` and `cleanup:execute` were not called. Afterwards every fixture directory (`wt-merged`, `wt-squash`, `wt-dirty`, `wt-unpushed`, `wt-build`, `wt-beta`, `alpha`, `beta`) was still present and `git worktree list` for alpha still showed all six entries.
+
 Findings recorded by the probe:
 
 - **The agent env needs `USER`.** When the env holds only `PATH` and `HOME`, the CLI cannot find the macOS keychain login, because it looks the item up by `$USER`. `accountInfo()` then returns `{tokenSource: "none"}`, so a signed-in user reads as signed out. The hardened env is therefore exactly `PATH` (ToolLocator), `HOME` and `USER` (`os.userInfo().username`). It never holds an API key or token.

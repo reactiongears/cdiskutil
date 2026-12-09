@@ -8,7 +8,12 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createScratchDir, removeScratchDir } from '@node/fs/scratch-dir';
-import { ToolLocator } from '@node/tool-locator';
+import {
+  CLAUDE_MIN_VERSION,
+  RECOMMENDED_CLAUDE_VERSION,
+  ToolLocator,
+  compareVersions,
+} from '@node/tool-locator';
 import { AgentSessions, defaultSessionDeps } from './sessions';
 import { SUMMARY_ALLOWED_TOOLS } from './sdk-options';
 
@@ -41,7 +46,13 @@ export async function runAgentProbe(io: ProbeIo = { log: (l) => console.log(l) }
   io.log(`sdk: @anthropic-ai/claude-agent-sdk ${sdk}`);
   io.log(
     `claude: ${tools.claude.found ? `${tools.claude.path} ${tools.claude.version ?? 'unknown'}` : 'not found'}` +
-      (tools.claude.found && !tools.claude.compatible ? ' (below the pinned minimum)' : ''),
+      (tools.claude.found && !tools.claude.compatible
+        ? ` (below the supported floor ${CLAUDE_MIN_VERSION})`
+        : tools.claude.found &&
+            tools.claude.version !== null &&
+            compareVersions(tools.claude.version, RECOMMENDED_CLAUDE_VERSION) < 0
+          ? ` (supported; older than the recommended ${RECOMMENDED_CLAUDE_VERSION})`
+          : ''),
   );
   if (!tools.claude.found || tools.claude.path === null) {
     io.log('result: fail (claude not found)');
