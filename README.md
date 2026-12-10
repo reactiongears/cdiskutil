@@ -1,6 +1,23 @@
-# cdiskutil
+<div align="center">
+
+```
+ ██████╗  ██████╗ ██╗███████╗██╗  ██╗  ██╗   ██╗████████╗██╗██╗
+██╔════╝  ██╔══██╗██║██╔════╝██║ ██╔╝  ██║   ██║╚══██╔══╝██║██║
+██║       ██║  ██║██║███████╗█████╔╝   ██║   ██║   ██║   ██║██║
+██║       ██║  ██║██║╚════██║██╔═██╗   ██║   ██║   ██║   ██║██║
+╚██████╗  ██████╔╝██║███████║██║  ██╗  ╚██████╔╝   ██║   ██║███████╗
+ ╚═════╝  ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝   ╚═════╝    ╚═╝   ╚═╝╚══════╝
+```
+
+### Claude Disk Utility
 
 **Find and safely clean up the disk space that AI-assisted coding quietly eats.**
+
+`macOS` · `Electron` · `TypeScript` · `React` · `Claude Agent SDK` · `v0.1.0`
+
+</div>
+
+---
 
 cdiskutil is a macOS desktop app that scans your machine for the two kinds of clutter that build up fastest when you work with Claude Code: **git worktrees** and **Docker** data. It shows the clutter in a radial chart in the style of DaisyDisk. Each item is sorted by how safe it is to remove, and a short plain-English summary from Claude says what each worktree was for. Nothing is deleted until you have seen the exact command and confirmed it.
 
