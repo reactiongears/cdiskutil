@@ -169,7 +169,7 @@ export function PermissionDeniedBanner({ paths }: { paths: readonly string[] }):
       variant="banner"
       tone="warn"
       title={`${count} couldn't be read — grant Full Disk Access`}
-      description="After you turn access on in System Settings, quit and reopen cdiskutil. macOS only applies the change to apps that start afterwards."
+      description="In System Settings, click + under the Full Disk Access list, choose cdiskutil from Applications and switch it on. Then quit and reopen cdiskutil: macOS only applies the change to apps that start afterwards."
       details={{ summary: 'Folders that could not be read', items: paths }}
       action={{
         label: 'Open System Settings',

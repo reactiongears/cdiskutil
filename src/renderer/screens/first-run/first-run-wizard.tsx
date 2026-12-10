@@ -215,13 +215,20 @@ export function FirstRunWizard(): ReactNode {
             Access, cdiskutil may be unable to read parts of your dev folders, and their sizes will
             be missing.
           </p>
+          <ol className={styles.steps}>
+            <li>Click Open System Settings.</li>
+            <li>
+              Click <strong>+</strong> under the list and choose <strong>cdiskutil</strong> from
+              Applications. macOS only lists an app after you add it.
+            </li>
+            <li>Switch cdiskutil on, then quit and reopen it.</li>
+          </ol>
           <p className={styles.text}>
-            Turn cdiskutil on in System Settings, then quit and reopen it. macOS only applies the
-            change to apps that start afterwards. You can also do this later.
+            macOS only applies the change to apps that start afterwards. You can also do this later.
           </p>
           {settingsOpened ? (
             <p className={styles.text} role="status">
-              System Settings is open. Switch cdiskutil on, then continue.
+              System Settings is open. Add cdiskutil with +, switch it on, then continue.
             </p>
           ) : null}
         </>
