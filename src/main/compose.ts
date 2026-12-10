@@ -72,6 +72,8 @@ export interface ComposeOptions {
   entries: { scanner: string; agentHost: string };
   /** Dev override: scan these absolute directories instead of the settings' dev roots. */
   devRoots?: readonly string[];
+  /** This installation's id; a reinstall asks for the delete disclaimer again. */
+  installId?: string;
   now?: () => number;
   /** Test seams. */
   scanner?: ScannerClient;
@@ -138,7 +140,11 @@ export function compose(options: ComposeOptions): Composition {
   const lock = createOperationLock();
   const registry = new ScanRegistry();
 
-  const baseSettings = createSettingsService({ cache, home: options.homeDir });
+  const baseSettings = createSettingsService({
+    cache,
+    home: options.homeDir,
+    ...(options.installId === undefined ? {} : { installId: options.installId }),
+  });
   const settings =
     options.devRoots !== undefined && options.devRoots.length > 0
       ? withDevRoots(baseSettings, options.devRoots)

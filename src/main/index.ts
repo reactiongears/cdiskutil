@@ -19,6 +19,7 @@ import { compose, type Composition } from './compose';
 import { readDevOverrides, type DevOverrides } from './dev-overrides';
 import { createIpcGateway } from './ipc/gateway';
 import { runSelftest } from './selftest';
+import { computeInstallId } from './settings/install-id';
 import { UTILITY_ENTRIES } from './utility/entries';
 import { createElectronUtilityDeps } from './utility/utility-host';
 import { createMainWindow, hardenSession, hardenWebContents, resolveRendererUrl } from './window';
@@ -128,6 +129,12 @@ function start(): void {
         getWindow: () => mainWindow,
         utilityDeps,
         entries: UTILITY_ENTRIES,
+        ...(app.isPackaged
+          ? (() => {
+              const installId = computeInstallId(process.execPath, app.getVersion());
+              return installId === undefined ? {} : { installId };
+            })()
+          : {}),
         ...((devOverrides.devRoots ?? selftestRoots) === undefined
           ? {}
           : { devRoots: devOverrides.devRoots ?? selftestRoots }),

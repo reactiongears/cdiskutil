@@ -94,3 +94,32 @@ describe('disclaimerAccepted', () => {
     });
   });
 });
+
+describe('disclaimer acceptance is tied to the install', () => {
+  const onInstall = (installId: string) =>
+    createSettingsService({ cache, home: tmp, readClaudeCwds: async () => [], installId });
+
+  it('stays accepted on the same install', async () => {
+    await onInstall('0.1.0:1:100').set({ disclaimerAccepted: true });
+    expect(onInstall('0.1.0:1:100').get().disclaimerAccepted).toBe(true);
+  });
+
+  it('asks again after a reinstall and keeps every other setting', async () => {
+    const first = onInstall('0.1.0:1:100');
+    await first.set({ devRoots: [devRoot], firstRunCompleted: true, disclaimerAccepted: true });
+
+    const reinstalled = onInstall('0.1.0:1:200');
+    expect(reinstalled.get()).toMatchObject({
+      devRoots: [devRoot],
+      firstRunCompleted: true,
+      disclaimerAccepted: false,
+    });
+    await reinstalled.set({ disclaimerAccepted: true });
+    expect(onInstall('0.1.0:1:200').get().disclaimerAccepted).toBe(true);
+  });
+
+  it('asks again when an acceptance was stored before installs were tracked', async () => {
+    await service.set({ disclaimerAccepted: true });
+    expect(onInstall('0.1.0:1:100').get().disclaimerAccepted).toBe(false);
+  });
+});

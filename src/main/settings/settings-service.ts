@@ -19,6 +19,8 @@ import type { CacheStore } from '../cache/cache-store';
 import { IpcError } from '../ipc/gateway';
 
 export const SETTINGS_KEY = 'settings';
+/** Install id the disclaimer was accepted on; kept outside Settings so the renderer never sees it. */
+export const DISCLAIMER_INSTALL_KEY = 'disclaimer-install-id';
 export const MAX_SUGGESTED_ROOTS = 200;
 
 export interface SettingsServiceOptions {
@@ -27,6 +29,11 @@ export interface SettingsServiceOptions {
   home?: string;
   /** Working directories found in Claude Code session logs. */
   readClaudeCwds?: (home: string) => Promise<readonly string[]>;
+  /**
+   * This installation's id (computeInstallId). When set, an accepted disclaimer only counts for the
+   * install it was accepted on, so a reinstall asks again. Undefined: acceptance is never reset.
+   */
+  installId?: string;
 }
 
 export interface SettingsService {
@@ -121,7 +128,20 @@ export function createSettingsService(options: SettingsServiceOptions): Settings
     options.readClaudeCwds ??
     (async (h: string) => (await readClaudeProjectCwds({ home: h })).cwds);
 
+  /** An accepted disclaimer counts only on the install it was accepted on. */
+  function withInstallCheck(settings: Settings): Settings {
+    if (!settings.disclaimerAccepted || options.installId === undefined) return settings;
+    const acceptedOn = cache.getSetting(DISCLAIMER_INSTALL_KEY);
+    return acceptedOn === JSON.stringify(options.installId)
+      ? settings
+      : { ...settings, disclaimerAccepted: false };
+  }
+
   function get(): Settings {
+    return withInstallCheck(readStored());
+  }
+
+  function readStored(): Settings {
     const raw = cache.getSetting(SETTINGS_KEY);
     if (raw === undefined) return { ...DEFAULT_SETTINGS };
     try {
@@ -147,7 +167,10 @@ export function createSettingsService(options: SettingsServiceOptions): Settings
     const final = SettingsSchema.safeParse(next);
     if (!final.success) throw new IpcError('VALIDATION_FAILED', 'Invalid settings');
     cache.setSetting(SETTINGS_KEY, JSON.stringify(final.data));
-    return final.data;
+    if (patch.disclaimerAccepted === true && options.installId !== undefined) {
+      cache.setSetting(DISCLAIMER_INSTALL_KEY, JSON.stringify(options.installId));
+    }
+    return withInstallCheck(final.data);
   }
 
   async function suggestedRoots(): Promise<string[]> {
