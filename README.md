@@ -1,19 +1,10 @@
 <div align="center">
 
-```
- ██████╗  ██████╗ ██╗███████╗██╗  ██╗  ██╗   ██╗████████╗██╗██╗
-██╔════╝  ██╔══██╗██║██╔════╝██║ ██╔╝  ██║   ██║╚══██╔══╝██║██║
-██║       ██║  ██║██║███████╗█████╔╝   ██║   ██║   ██║   ██║██║
-██║       ██║  ██║██║╚════██║██╔═██╗   ██║   ██║   ██║   ██║██║
-╚██████╗  ██████╔╝██║███████║██║  ██╗  ╚██████╔╝   ██║   ██║███████╗
- ╚═════╝  ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝   ╚═════╝    ╚═╝   ╚═╝╚══════╝
-```
-
-### Claude Disk Utility
+<img src="docs/assets/logo.svg" alt="C DISK UTIL: Claude Disk Utility" width="720">
 
 **Find and safely clean up the disk space that AI-assisted coding quietly eats.**
 
-`macOS` · `Electron` · `TypeScript` · `React` · `Claude Agent SDK` · `v0.1.0`
+`macOS` · `Electron` · `TypeScript` · `React` · `Claude Agent SDK` · `v0.1.0` · [`Apache-2.0`](LICENSE)
 
 </div>
 
@@ -185,4 +176,9 @@ Version **0.1.0**: all planned features are built, and 1,686 tests pass. Known g
 
 - The `.dmg` is unsigned and not notarized.
 - macOS only.
-- No license has been chosen yet. Until one is added, all rights are reserved.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). Copyright 2026 Reactiongears.
+
+You may use, modify and redistribute this software under the terms of that license. It is provided "as is", without warranties or conditions of any kind. See [`LICENSE`](LICENSE) for the full text.
