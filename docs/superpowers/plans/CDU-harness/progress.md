@@ -1,11 +1,11 @@
 # cdiskutil — current state
 
-**Status:** active
-**Last update:** 2026-12-09T07:57:56.268Z
-**Features:** 0 / 38 passing
-**Cost so far:** $0.00
-**Current focus:** CDU001 (batch 1)
-**Last batch:** harness created — no batches run yet
+**Status:** complete
+**Last update:** 2026-12-10T04:27:33Z
+**Features:** 38 / 38 passing
+**Cost so far:** unknown (codeburn not installed)
+**Current focus:** complete
+**Last batch:** Final: app-shell ChatDock tests fixed (wrapped in ClientProvider); test:ci 1686/1686, type-check and lint clean
 **Known blockers:** none
 
 ---

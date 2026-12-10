@@ -2,7 +2,7 @@
   "project": "cdiskutil",
   "slug": "CDU",
   "created": "2026-12-09T07:57:56.268Z",
-  "status": "active",
+  "status": "complete",
   "cost_so_far": 0,
   "plan": "docs/plans/2026-12-08-cdu-impl.md",
   "spec": "docs/specs/2026-12-08-cdu.md",
@@ -15,8 +15,8 @@
       "complexity": "moderate",
       "recommended_model": "sonnet",
       "depends_on": [],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: npm ci, build, test (104/104), test lint, lint, lfg-tsgo type-check all exit 0; boundary negative edge confirmed failing in scratch copy; commit 80f70d2"
     },
     {
       "id": "CDU002",
@@ -28,8 +28,8 @@
       "depends_on": [
         "CDU001"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: 93/93 contracts tests, lint and lfg-tsgo type-check clean, 22 invoke + 5 event channels, all listed codes/fields present; minor: ParsedItemId and IpcResult are hand-written types, not z.infer; commit 9a9e2e0"
     },
     {
       "id": "CDU003",
@@ -41,8 +41,8 @@
       "depends_on": [
         "CDU002"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: 171 safety tests, test:ci 100% branch threshold met, lint + type-check clean; orchestrator read evaluate-safety.ts: primary always blocked, dirty/unpushed/locked/detached/op-in-progress always need override, in-use/unknown blocked, DB volume typed confirm; builder additions stricter-only; commit 176599a | follow-up fix 96af0ea: locked+missing worktree now needs override (was Safe)"
     },
     {
       "id": "CDU004",
@@ -54,8 +54,8 @@
       "depends_on": [
         "CDU001"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: 28 format tests pass, type-check + eslint clean; commit e5c2028"
     },
     {
       "id": "CDU005",
@@ -68,8 +68,8 @@
         "CDU002",
         "CDU003"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 39 tests, eslint clean, type-check clean, zod jitless set in client.ts; commit 95dcefe"
     },
     {
       "id": "CDU006",
@@ -81,8 +81,8 @@
       "depends_on": [
         "CDU005"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 31 tests, eslint clean; commit c3f6640"
     },
     {
       "id": "CDU007",
@@ -95,8 +95,8 @@
         "CDU004",
         "CDU006"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 97 renderer tests, lint, build, smoke:selftest PASS; added guard-client + ipc error states; Route gains queue/settings; assetsInlineLimit 0 for font CSP; commits 7e44ec7, 773c87a"
     },
     {
       "id": "CDU008",
@@ -108,8 +108,8 @@
       "depends_on": [
         "CDU002"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: 34 sunburst tests, eslint + type-check clean; orchestrator confirmed golden radii 64/108, 111/145.32, 148.32/175.0896 and merge/zoom/perf tests present; commit 7d581cd"
     },
     {
       "id": "CDU009",
@@ -122,8 +122,8 @@
         "CDU007",
         "CDU008"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 13 sunburst tests, eslint clean, no inline styles; local model timed out (local disabled for run), rebuilt on haiku; commit 011cae2 | real-Electron render bug (arcs around top-left origin) fixed on sonnet in fd6e8c5 with centring regression test"
     },
     {
       "id": "CDU010",
@@ -136,8 +136,8 @@
         "CDU003",
         "CDU009"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 15 tests, eslint clean; commit 16ed9c4"
     },
     {
       "id": "CDU011",
@@ -150,8 +150,8 @@
         "CDU003",
         "CDU007"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 20 tests, eslint clean; commit cccfae7"
     },
     {
       "id": "CDU012",
@@ -163,8 +163,8 @@
       "depends_on": [
         "CDU011"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 20 tests, eslint clean; commit 7525584"
     },
     {
       "id": "CDU013",
@@ -177,8 +177,8 @@
         "CDU007",
         "CDU011"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 80 tests (confirm-sheet, queue, display-argv), eslint clean; commit b4ae8f4"
     },
     {
       "id": "CDU014",
@@ -190,8 +190,8 @@
       "depends_on": [
         "CDU013"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 57 confirm-sheet tests, eslint clean; Retry failed not built (Tier 2 CDU036); commit 6dd0d1d"
     },
     {
       "id": "CDU015",
@@ -203,8 +203,8 @@
       "depends_on": [
         "CDU007"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 25 tests, eslint clean; commit ce574f4"
     },
     {
       "id": "CDU016",
@@ -216,8 +216,8 @@
       "depends_on": [
         "CDU007"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 12 chat tests, eslint clean; OPEN: 2 app-shell ChatDock tests fail until they render withClient(<ChatDock/>) — fix awaiting user approval (builder's edit was blocked by permissions); commit 6c8af33"
     },
     {
       "id": "CDU017",
@@ -229,8 +229,8 @@
       "depends_on": [
         "CDU002"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: 295 scoped tests, lint exit 0, type-check clean; child_process only in exec-core; orchestrator read run-mutating.ts: token-exact spec 5.2 shapes, permit re-asserted pre-spawn; commit d3ec25d"
     },
     {
       "id": "CDU018",
@@ -242,8 +242,8 @@
       "depends_on": [
         "CDU002"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: 99 tests, lint, type-check, smoke:selftest PASS; exact CSP + six webPreferences grep-confirmed, no bypassCSP; commit e23d381"
     },
     {
       "id": "CDU019",
@@ -255,8 +255,8 @@
       "depends_on": [
         "CDU017"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 15 tests, eslint clean, 3 files in scope; commit 6c4c181"
     },
     {
       "id": "CDU020",
@@ -268,8 +268,8 @@
       "depends_on": [
         "CDU017"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 87 tests, eslint + type-check clean; squash detection defaults to write-free trivial-merge strategy (spec write-tree variant mutates object mtimes; kept as option); .git snapshot identical for default; commit d047dd0"
     },
     {
       "id": "CDU021",
@@ -282,8 +282,8 @@
         "CDU002",
         "CDU017"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 48 tests, no fs.rm in module, git history intact after builder soft-reset; commit f5af547"
     },
     {
       "id": "CDU022",
@@ -295,8 +295,8 @@
       "depends_on": [
         "CDU017"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 47 tests, eslint clean, no raw output logging; note image-prune reclaimable figure may overstate (show as 'up to'); commit 97555bb"
     },
     {
       "id": "CDU023",
@@ -308,8 +308,8 @@
       "depends_on": [
         "CDU002"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09: driver node:sqlite (probe 4/4; simulated fail exits 1), 25 cache tests, type-check clean, no rm/unlink in cache source; commit f9b463d"
     },
     {
       "id": "CDU024",
@@ -324,8 +324,8 @@
         "CDU021",
         "CDU022"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 174 tests, eslint clean; selftest scanner ping PASS; commit edcf08d"
     },
     {
       "id": "CDU025",
@@ -340,8 +340,8 @@
         "CDU023",
         "CDU024"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 27 tests, eslint clean; commit 50d4427"
     },
     {
       "id": "CDU026",
@@ -353,8 +353,8 @@
       "depends_on": [
         "CDU025"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 166 plan+lint tests, eslint clean; Docker registry fingerprint omits context/daemonId (executor re-verifies); commit 7b7c062"
     },
     {
       "id": "CDU027",
@@ -367,8 +367,8 @@
         "CDU017",
         "CDU021"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 22 build-dirs tests + lint boundaries 154 total, eslint clean; fs.rm only in build-dirs.ts and scratch-dir.ts; open note for Phase 7: rm does not stop at mount points nested inside a target; commit d94f717"
     },
     {
       "id": "CDU028",
@@ -383,8 +383,8 @@
         "CDU026",
         "CDU027"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 238 cleanup+invariants+lint tests, eslint clean; runMutating has a single call site (executor.ts:494); known exception in source invariants: src/utility/agent-host/probe-agent.ts uses fs.rm (fix at Phase 7); commit 6142101"
     },
     {
       "id": "CDU029",
@@ -397,8 +397,8 @@
         "CDU017",
         "CDU024"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 223 tests, eslint clean, probe:agent pass (signed_in, tools = 3 mcp read tools); agent env adds USER (needed for keychain auth, accepted); commit 1ba3665; ToolLocator follow-up fix 9dd3bb5 picks highest compatible claude"
     },
     {
       "id": "CDU030",
@@ -412,8 +412,8 @@
         "CDU025",
         "CDU029"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 25 tests after orchestrator fix e8c6839 (prepareEmptyCwd used fs.rm — now renames non-empty dir aside); commit d370bf5"
     },
     {
       "id": "CDU031",
@@ -426,8 +426,8 @@
         "CDU026",
         "CDU030"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 256 tests, eslint clean; commit dc918e6"
     },
     {
       "id": "CDU032a",
@@ -443,8 +443,8 @@
         "CDU030",
         "CDU031"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 371 main tests, build ok, no CDU_USER_DATA_DIR in out/, smoke:selftest PASS with all handlers registered; commit d693649"
     },
     {
       "id": "CDU032b",
@@ -462,8 +462,8 @@
         "CDU015",
         "CDU016"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): smoke-e2e 4 tests (real git fixture), production renderer has no fake-client code, smoke:selftest PASS over fixture with screenshots; screenshots revealed a sunburst centring bug in CDU009 fixed by fd6e8c5; commit 0c2fbc6"
     },
     {
       "id": "CDU033",
@@ -475,8 +475,8 @@
       "depends_on": [
         "CDU032b"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 5 tests, eslint clean; selftest seeds firstRunCompleted (fd6e8c5); commit 151c6a1"
     },
     {
       "id": "CDU034",
@@ -489,8 +489,8 @@
         "CDU010",
         "CDU032b"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 48 sunburst+overview tests, eslint clean, selftest PASS; commit 85a582e"
     },
     {
       "id": "CDU035",
@@ -504,8 +504,8 @@
         "CDU012",
         "CDU032b"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 49 tests, eslint clean, no inline styles; commit 67a2d70"
     },
     {
       "id": "CDU036",
@@ -518,8 +518,8 @@
         "CDU014",
         "CDU032b"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): 107 component tests, eslint clean; Phase 7 note: confirm() inFlight ref not reset on success; commit fcd3da0"
     },
     {
       "id": "CDU037",
@@ -531,8 +531,8 @@
       "depends_on": [
         "CDU032b"
       ],
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified 2026-12-09 (orchestrator): tests/packaging 5/5, dmg 127 MB built (release/ gitignored), fuses verified, packaged selftest PASS; claude on this machine (2.1.311 / 2.1.330) is below SDK minimum 2.1.337 so packaged summaries/chat are gated until user updates claude; commit e892eaf"
     }
   ]
 }
