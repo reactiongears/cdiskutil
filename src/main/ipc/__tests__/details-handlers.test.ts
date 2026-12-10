@@ -207,8 +207,8 @@ describe('worktree:details and docker:details', () => {
 });
 
 describe('settings:get and settings:set', () => {
-  it('returns defaults with suggestedRoots (~/Documents/_dev and repos from Claude projects)', async () => {
-    const dev = fs.realpathSync(mkdir('home', 'Documents', '_dev'));
+  it('returns defaults with suggestedRoots built from Claude project repos only', async () => {
+    mkdir('home', 'Documents', '_dev'); // no longer suggested just because it exists
     const repo = mkdir('work', 'app');
     fs.mkdirSync(path.join(repo, '.git'));
     const nested = mkdir('work', 'app', 'packages', 'ui');
@@ -217,10 +217,21 @@ describe('settings:get and settings:set', () => {
 
     const view = await gateway.call('settings:get');
     expect(view).toMatchObject({ ...DEFAULT_SETTINGS });
-    expect(view.suggestedRoots).toEqual([dev, repo]);
+    expect(view.suggestedRoots).toEqual([repo]);
   });
 
-  it('omits ~/Documents/_dev when it does not exist', async () => {
+  it('suggests the shared parent folder when two or more repos sit side by side', async () => {
+    const dev = mkdir('home', 'code');
+    const a = mkdir('home', 'code', 'a');
+    const b = mkdir('home', 'code', 'b');
+    const deep = mkdir('home', 'code', 'group', 'c');
+    for (const r of [a, b, deep]) fs.mkdirSync(path.join(r, '.git'));
+    cwds = [a, b, deep];
+    expect((await gateway.call('settings:get')).suggestedRoots).toEqual([dev]);
+  });
+
+  it('suggests nothing when there are no Claude projects', async () => {
+    mkdir('home', 'Documents', '_dev');
     expect((await gateway.call('settings:get')).suggestedRoots).toEqual([]);
   });
 

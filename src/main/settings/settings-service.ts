@@ -3,7 +3,7 @@
 // settings:set strict-parses the patch and requires every root (dev roots and added paths) to be an
 // existing absolute directory; what is stored is its realpath, so the scanner and the ItemIds
 // built from scanned paths agree. settings:get adds `suggestedRoots`: repo roots found through
-// Claude Code session logs, and ~/Documents/_dev when it exists.
+// Claude Code session logs, merged so that repos sharing a parent folder become that folder.
 import { promises as fsp } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -83,6 +83,37 @@ async function findRepoRoot(start: string, home: string): Promise<string | null>
   return null;
 }
 
+/**
+ * Collapses repo roots into fewer suggestions: when two or more repos share a parent folder, that
+ * parent is suggested instead of each repo, and anything inside another suggestion is dropped.
+ * A parent is never the home folder, one of its ancestors, or the filesystem root, so a merge can
+ * never widen a suggestion to the whole home directory.
+ */
+export function mergeSuggestedRoots(repoRoots: readonly string[], home: string): string[] {
+  const homeNorm = path.resolve(home);
+  const tooBroad = (dir: string): boolean =>
+    dir === path.dirname(dir) ||
+    dir === homeNorm ||
+    homeNorm.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+
+  const byParent = new Map<string, string[]>();
+  for (const root of new Set(repoRoots.map((r) => path.resolve(r)))) {
+    const parent = path.dirname(root);
+    byParent.set(parent, [...(byParent.get(parent) ?? []), root]);
+  }
+  const candidates = new Set<string>();
+  for (const [parent, children] of byParent) {
+    if (children.length >= 2 && !tooBroad(parent)) candidates.add(parent);
+    else children.forEach((c) => candidates.add(c));
+  }
+  const sorted = [...candidates].sort();
+  const inside = (child: string, parent: string): boolean =>
+    child !== parent && child.startsWith(parent + path.sep);
+  return sorted
+    .filter((c) => !sorted.some((other) => inside(c, other)))
+    .slice(0, MAX_SUGGESTED_ROOTS);
+}
+
 export function createSettingsService(options: SettingsServiceOptions): SettingsService {
   const { cache } = options;
   const home = options.home ?? homedir();
@@ -120,10 +151,6 @@ export function createSettingsService(options: SettingsServiceOptions): Settings
   }
 
   async function suggestedRoots(): Promise<string[]> {
-    const roots = new Set<string>();
-    const dev = path.join(home, 'Documents', '_dev');
-    if (await isDirectory(dev)) roots.add(dev);
-
     let cwds: readonly string[] = [];
     try {
       cwds = await readCwds(home);
@@ -137,11 +164,7 @@ export function createSettingsService(options: SettingsServiceOptions): Settings
       const root = await findRepoRoot(cwd, home);
       if (root !== null) repoRoots.add(root);
     }
-    for (const root of [...repoRoots].sort()) {
-      if (roots.size >= MAX_SUGGESTED_ROOTS) break;
-      roots.add(root);
-    }
-    return [...roots];
+    return mergeSuggestedRoots([...repoRoots], home);
   }
 
   return {
