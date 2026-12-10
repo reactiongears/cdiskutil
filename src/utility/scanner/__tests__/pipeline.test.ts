@@ -409,8 +409,144 @@ describe('runScanPipeline', () => {
     const out = collect();
     await runScanPipeline(REQUEST, out.hooks, new AbortController().signal, { ...fakes.deps });
     const sizeEvents = out.progress.filter((p) => p.phase === 'size');
-    // Two walks of 2 s each at <= 10/s, plus the phase-entry event.
-    expect(sizeEvents.length).toBeLessThanOrEqual(41);
+    // Two walks of 2 s each at <= 10/s, plus the phase-entry event and the closing done/total one.
+    expect(sizeEvents.length).toBeLessThanOrEqual(42);
     expect(sizeEvents.length).toBeGreaterThan(5);
+  });
+});
+
+/** The events of one phase, in the order they were sent. */
+function eventsOf(events: readonly ScanProgress[], phase: ScanProgress['phase']): ScanProgress[] {
+  return events.filter((p) => p.phase === phase);
+}
+
+function isNonDecreasing(values: readonly (number | undefined)[]): boolean {
+  return values.every((value, i) => i === 0 || (value ?? 0) >= (values[i - 1] ?? 0));
+}
+
+describe('runScanPipeline unit counts', () => {
+  function multiRepoFakes(): Fakes {
+    const fakes = makeFakes();
+    const byRepo: Record<string, WorktreeGitState[]> = {
+      '/r/a': [PARENT, NESTED],
+      // Only the first worktree of repo c can be measured.
+      '/r/c': [
+        wt('/r/c'),
+        wt('/r/c/gone', { flags: { ...wt('/x').flags, missing: true } }),
+        wt('/r/c/unmounted', { volumeMounted: false }),
+      ],
+    };
+    fakes.deps.discoverRepos = async () => ({
+      repos: ['/r/a', '/r/b', '/r/c'].map((dir) => ({ commonDir: `${dir}/.git`, paths: [dir] })),
+      deniedPaths: [],
+      aborted: false,
+    });
+    fakes.deps.readRepoWorktrees = async (dir) => {
+      fakes.clock.now += 150; // past the 100 ms throttle, so every finished repo reports
+      const worktrees = byRepo[dir];
+      if (worktrees === undefined) throw new RepoReadError('could not resolve the git common dir');
+      return { commonDir: `${dir}/.git`, defaultBranch: 'main', squashCheck: true, worktrees };
+    };
+    fakes.deps.sizeWalk = async (root) => {
+      fakes.clock.now += 150;
+      return walkResult(root === PARENT.realpath ? 1000 : 400);
+    };
+    return fakes;
+  }
+
+  it('counts repos read in the git phase and worktrees measured in the size phase', async () => {
+    const fakes = multiRepoFakes();
+    const out = collect();
+    const request: ScanRequest = {
+      ...REQUEST,
+      // The first worktree comes from the cache: it is measured without a walk and still counts.
+      skip: [
+        {
+          itemId: 'wt:/r/a',
+          fingerprint: PARENT.fingerprint,
+          sizeBytes: 777,
+          breakdown: [],
+          buildDirs: [],
+        },
+      ],
+    };
+    const outcome = await runScanPipeline(
+      request,
+      out.hooks,
+      new AbortController().signal,
+      fakes.deps,
+    );
+    expect(outcome.result.error).toBeUndefined();
+
+    // Three repos were discovered; the unreadable one is done too, it just yields nothing.
+    const git = eventsOf(out.progress, 'git');
+    expect(new Set(git.map((p) => p.total))).toEqual(new Set([3]));
+    expect(git[0]?.done).toBe(0);
+    expect(git.at(-1)?.done).toBe(3);
+    expect(git.at(-1)?.currentPath).toBeNull();
+    expect(isNonDecreasing(git.map((p) => p.done))).toBe(true);
+    expect(git.length).toBeGreaterThan(2); // it climbed in steps, not just 0 then 3
+
+    // Of five worktrees, the missing and the unmounted one have nothing on disk to measure.
+    const size = eventsOf(out.progress, 'size');
+    expect(new Set(size.map((p) => p.total))).toEqual(new Set([3]));
+    expect(size[0]?.done).toBe(0);
+    expect(size.at(-1)?.done).toBe(3);
+    expect(size.at(-1)?.bytes).toBe(777 + 400 + 400);
+    expect(isNonDecreasing(size.map((p) => p.done))).toBe(true);
+    expect(size.length).toBeGreaterThan(2);
+
+    for (const p of out.progress) {
+      expect(ScanProgressSchema.safeParse(p).success).toBe(true);
+      expect(p.done ?? 0).toBeLessThanOrEqual(p.total ?? 0);
+    }
+  });
+
+  it('leaves done and total out of the discover and docker phases', async () => {
+    const fakes = multiRepoFakes();
+    const out = collect();
+    await runScanPipeline(REQUEST, out.hooks, new AbortController().signal, fakes.deps);
+    const uncounted = [...eventsOf(out.progress, 'discover'), ...eventsOf(out.progress, 'docker')];
+    expect(uncounted.length).toBeGreaterThanOrEqual(2);
+    for (const p of uncounted) {
+      expect(p).not.toHaveProperty('done');
+      expect(p).not.toHaveProperty('total');
+    }
+  });
+
+  it('still sends the last done/total of the git and size phases when every update is throttled', async () => {
+    const fakes = makeFakes(); // a frozen clock: no in-phase update gets past the throttle
+    const out = collect();
+    await runScanPipeline(REQUEST, out.hooks, new AbortController().signal, fakes.deps);
+    const pairs = (phase: ScanProgress['phase']): (number | undefined)[][] =>
+      eventsOf(out.progress, phase).map((p) => [p.done, p.total]);
+    expect(pairs('git')).toEqual([
+      [0, 1],
+      [1, 1],
+    ]);
+    expect(pairs('size')).toEqual([
+      [0, 2],
+      [2, 2],
+    ]);
+  });
+
+  it('reports 0 of 0 when there is nothing to read or measure', async () => {
+    const fakes = makeFakes({
+      discoverRepos: async () => ({ repos: [], deniedPaths: [], aborted: false }),
+    });
+    const out = collect();
+    const outcome = await runScanPipeline(
+      REQUEST,
+      out.hooks,
+      new AbortController().signal,
+      fakes.deps,
+    );
+    expect(outcome.result.final).toBe(true);
+    expect(outcome.result.error).toBeUndefined();
+    for (const phase of ['git', 'size'] as const) {
+      const events = eventsOf(out.progress, phase);
+      expect(events.length).toBeGreaterThan(0);
+      for (const p of events) expect([p.done, p.total]).toEqual([0, 0]);
+    }
   });
 });

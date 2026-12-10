@@ -130,7 +130,10 @@ describe('scanner service', () => {
     if (response.type !== 'result') return;
     expect(response.requestId).toBe('scan-1');
     expect(response.result.final).toBe(true);
-    const phases = events.flatMap((e) => (e.type === 'progress' ? [e.progress.phase] : []));
+    const phases = events
+      .flatMap((e) => (e.type === 'progress' ? [e.progress.phase] : []))
+      // The git and size phases each end with a closing done/total event of their own phase.
+      .filter((phase, i, all) => all[i - 1] !== phase);
     expect(phases).toEqual(['discover', 'git', 'size', 'docker']);
     service.dispose();
   });

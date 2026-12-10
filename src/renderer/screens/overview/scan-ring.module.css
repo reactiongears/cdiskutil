@@ -1,0 +1,79 @@
+/* The ring and its figure share one grid cell, so the figure sits in the middle. */
+.dial {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+}
+
+.ring,
+.figure {
+  grid-area: 1 / 1;
+}
+
+.ring {
+  width: 100%;
+  height: 100%;
+}
+
+.track,
+.arc,
+.sweep {
+  fill: none;
+  stroke-width: 8;
+}
+
+.track {
+  stroke: var(--color-raised);
+}
+
+/* pathLength="100" makes the dash lengths percentages of the circle. */
+.arc {
+  stroke: var(--color-accent);
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--scan-percent, 0));
+  stroke-linecap: round;
+  transition: stroke-dashoffset 400ms ease-out;
+}
+
+/* A faint highlight that travels round the ring over both the track and the filled arc. */
+.sweep {
+  stroke: var(--color-text-strong);
+  stroke-dasharray: 10 90;
+  stroke-linecap: round;
+  opacity: 0.18;
+  transform-origin: 50% 50%;
+  animation: turn 2.4s linear infinite;
+}
+
+.figure {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Before the first progress event there is no figure: the turning arc is the whole indicator. */
+.indeterminate .sweep {
+  stroke: var(--color-accent);
+  stroke-dasharray: 28 72;
+  opacity: 1;
+  animation-duration: 1.2s;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion: nothing turns. The filled arc and the figure carry the progress. */
+@media (prefers-reduced-motion: reduce) {
+  .sweep {
+    animation: none;
+  }
+
+  .dial:not(.indeterminate) .sweep {
+    display: none;
+  }
+}

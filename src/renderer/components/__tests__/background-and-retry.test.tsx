@@ -2,21 +2,12 @@ import type { ReactNode } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  CleanupPlan,
-  CleanupRunResult,
-  ExecResult,
-  ScanProgress,
-  ScanResult,
-} from '@shared/contracts';
+import type { CleanupPlan, CleanupRunResult, ExecResult } from '@shared/contracts';
 import { ClientProvider } from '../../ipc/client';
 import { createFakeClient, type FakeClient } from '../../ipc/fake-client';
-import { buildFixtureScan } from '../../ipc/fixtures';
 import { useScanStore } from '../../state/scan-store';
 import { useUiStore } from '../../state/ui-store';
 import { ConfirmSheetHost } from '../confirm-sheet/confirm-sheet-host';
-import { ScanProgressOverlay } from '../scan-progress-overlay';
-import { Sidebar } from '../sidebar';
 
 const ROOT = '/Users/mike/Documents/_dev';
 const MERGED_A = `wt:${ROOT}/signjive/.claude/worktrees/feat-pdf-export`;
@@ -43,101 +34,6 @@ afterEach(() => {
 function ui(children: ReactNode): ReactNode {
   return <ClientProvider client={client}>{children}</ClientProvider>;
 }
-
-function progress(patch: Partial<ScanProgress> = {}): ScanProgress {
-  return { phase: 'discover', repos: 0, worktrees: 0, bytes: 0, currentPath: null, ...patch };
-}
-
-describe('Continue in background', () => {
-  function startScan(): void {
-    useScanStore.setState({ status: 'running', progress: progress() });
-  }
-
-  it('hides the overlay, shows a sidebar indicator, and keeps updating it from scan:progress', async () => {
-    const user = userEvent.setup();
-    startScan();
-    render(
-      ui(
-        <>
-          <Sidebar />
-          <ScanProgressOverlay />
-        </>,
-      ),
-    );
-    expect(screen.queryByRole('region', { name: 'Background scan' })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Continue in background' }));
-    expect(useUiStore.getState().scanBackground).toBe(true);
-    expect(screen.queryByRole('region', { name: 'Scan progress' })).not.toBeInTheDocument();
-    const indicator = screen.getByRole('region', { name: 'Background scan' });
-    expect(within(indicator).getByText('Finding repositories')).toBeVisible();
-
-    act(() => {
-      useScanStore.getState().setProgress(progress({ phase: 'git', repos: 4, worktrees: 9 }));
-    });
-    expect(within(indicator).getByText('Reading git state')).toBeVisible();
-    expect(within(indicator).getByText(/4 repos · 9 worktrees/)).toBeVisible();
-  });
-
-  it('its Cancel calls scan:cancel', async () => {
-    const user = userEvent.setup();
-    const scanCancel = vi.spyOn(client, 'scanCancel');
-    startScan();
-    useUiStore.getState().setScanBackground(true);
-    render(ui(<Sidebar />));
-
-    const indicator = screen.getByRole('region', { name: 'Background scan' });
-    await user.click(within(indicator).getByRole('button', { name: 'Cancel' }));
-    expect(scanCancel).toHaveBeenCalledTimes(1);
-    expect(within(indicator).getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
-  });
-
-  it('the final result updates screens and removes the indicator', () => {
-    startScan();
-    useUiStore.getState().setScanBackground(true);
-    render(ui(<Sidebar />));
-    expect(screen.getByRole('region', { name: 'Background scan' })).toBeVisible();
-
-    const scan: ScanResult = buildFixtureScan();
-    act(() => {
-      useScanStore.getState().setResult(scan);
-    });
-    expect(screen.queryByRole('region', { name: 'Background scan' })).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: `Worktrees ${scan.worktrees.length}` }),
-    ).toBeVisible();
-  });
-
-  it('is not rendered by the sidebar when the scan is in the foreground', () => {
-    startScan();
-    render(ui(<Sidebar />));
-    expect(screen.queryByRole('region', { name: 'Background scan' })).not.toBeInTheDocument();
-  });
-
-  it('resets the flag when a new scan starts', () => {
-    startScan();
-    useUiStore.getState().setScanBackground(true);
-    act(() => {
-      useScanStore.getState().setResult(buildFixtureScan());
-    });
-    // The flag is only meaningful while running; the next scan starts in the foreground.
-    act(() => {
-      useScanStore.getState().setStarting();
-    });
-    expect(useUiStore.getState().scanBackground).toBe(false);
-
-    render(
-      ui(
-        <>
-          <Sidebar />
-          <ScanProgressOverlay />
-        </>,
-      ),
-    );
-    expect(screen.getByRole('region', { name: 'Scan progress' })).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Background scan' })).not.toBeInTheDocument();
-  });
-});
 
 describe('Retry failed', () => {
   /** Two runs the test steps by hand, so results arrive exactly when it says. */

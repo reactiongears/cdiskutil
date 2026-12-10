@@ -1,8 +1,10 @@
 // Scanner pipeline (spec 4): discovery, git state, size walk, docker, in that order. Read-only.
 //
 // Emits a progress event per phase change (at most five per scan) and throttles the in-phase
-// byte/path updates to 10 per second, plus partial snapshots (final: false) after the git phase
-// and as sizes arrive (at most one per second). Cancellation is an AbortSignal: it is checked
+// byte/path/done updates to 10 per second, plus partial snapshots (final: false) after the git
+// phase and as sizes arrive (at most one per second). The git and size phases count their units
+// (repos read, worktrees measured) in `done` of `total`, and each ends with one unthrottled event
+// so the last count always goes out. Cancellation is an AbortSignal: it is checked
 // between phases and between worktrees and passed to every reader, and a cancelled scan never
 // starts the docker phase. A reader failure ends the scan with phase 'failed' and an error code.
 // Each scan owns one scratch dir (for merge-tree objects) that is removed in `finally`.
@@ -132,6 +134,8 @@ export async function runScanPipeline(
 
   const counters = { repos: 0, worktrees: 0, bytes: 0, currentPath: null as string | null };
   let phase: Exclude<ScanProgress['phase'], 'failed'> = 'discover';
+  /** What the current phase has finished of what it must do; null where it has no unit count. */
+  let units: { done: number; total: number } | null = null;
   let lastProgressAt = -Infinity;
   let lastPartialAt = -Infinity;
 
@@ -142,16 +146,28 @@ export async function runScanPipeline(
       // A broken listener must not abort the scan.
     }
   };
-  const enter = (next: typeof phase): void => {
+  const send = (now: number): void => {
+    lastProgressAt = now;
+    progress({ phase, ...counters, ...(units === null ? {} : units) });
+  };
+  const enter = (next: typeof phase, total?: number): void => {
     phase = next;
-    lastProgressAt = deps.now();
-    progress({ phase, ...counters });
+    units = total === undefined ? null : { done: 0, total };
+    send(deps.now());
   };
   const tick = (): void => {
     const now = deps.now();
     if (now - lastProgressAt < PROGRESS_MIN_INTERVAL_MS) return;
-    lastProgressAt = now;
-    progress({ phase, ...counters });
+    send(now);
+  };
+  /** Sends the current state now, ahead of the throttle (the last event of a phase). */
+  const flush = (): void => {
+    send(deps.now());
+  };
+  /** One repo read or one worktree measured. */
+  const finishUnit = (): void => {
+    if (units !== null) units.done += 1;
+    tick();
   };
 
   const snapshot = (final: boolean, error?: AppError): ScanResult => ({
@@ -198,7 +214,7 @@ export async function runScanPipeline(
     counters.repos = discovered.repos.length;
 
     // ---- git
-    enter('git');
+    enter('git', discovered.repos.length);
     for (const repo of discovered.repos) {
       checkCancelled();
       const repoDir = repo.paths[0] ?? repo.commonDir;
@@ -215,6 +231,7 @@ export async function runScanPipeline(
         if (signal.aborted || isAbortError(err)) throw new Cancelled();
         if (err instanceof RepoReadError) {
           denied.add(repoDir); // a repo that cannot be read is reported, not fatal
+          finishUnit();
           continue;
         }
         throw err;
@@ -249,20 +266,22 @@ export async function runScanPipeline(
         states.set(itemId, wt);
         counters.worktrees = items.size;
       }
-      tick();
+      finishUnit();
     }
     counters.currentPath = null;
+    flush();
     partial(true);
 
     // ---- size
-    enter('size');
+    const measurable = (wt: WorktreeGitState): boolean => !wt.flags.missing && wt.volumeMounted;
+    enter('size', [...states.values()].filter(measurable).length);
     const skipById = new Map<string, ScanSkipEntry>((request.skip ?? []).map((s) => [s.itemId, s]));
     const allRoots = [...states.values()].map((s) => s.realpath);
     let doneBytes = 0;
     for (const [itemId, item] of items) {
       checkCancelled();
       const wt = states.get(itemId) as WorktreeGitState;
-      if (wt.flags.missing || !wt.volumeMounted) continue; // nothing on disk to measure
+      if (!measurable(wt)) continue; // nothing on disk to measure
 
       const cached = skipById.get(itemId);
       if (cached && cached.fingerprint === wt.fingerprint) {
@@ -271,7 +290,7 @@ export async function runScanPipeline(
         item.buildDirs = cached.buildDirs;
         doneBytes += cached.sizeBytes;
         counters.bytes = doneBytes;
-        tick();
+        finishUnit();
         continue;
       }
 
@@ -302,9 +321,10 @@ export async function runScanPipeline(
         item.breakdown = walk.breakdown;
         item.buildDirs = walk.buildDirs;
       }
-      tick();
+      finishUnit();
       partial(false);
     }
+    flush();
 
     // ---- docker
     checkCancelled();

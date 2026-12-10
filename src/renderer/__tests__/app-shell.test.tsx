@@ -2,19 +2,13 @@ import type { ReactNode } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ScanProgress } from '@shared/contracts';
-import { middleEllipsis } from '@lib/format/format';
 import indexHtml from '../index.html?raw';
 import { App } from '../app';
 import { AppHeader } from '../components/app-header';
 import { ChatDock } from '../components/chat/chat-dock';
 import { IpcErrorStates } from '../components/ipc-error-states';
 import { NoticeBanner } from '../components/notice-banner';
-import {
-  CANCELLED_NOTICE,
-  OVERLAY_PATH_MAX_CHARS,
-  ScanProgressOverlay,
-} from '../components/scan-progress-overlay';
+import { CANCELLED_NOTICE, ScanProgressOverlay } from '../components/scan-progress-overlay';
 import { Sidebar } from '../components/sidebar';
 import { StatusMessage } from '../components/status-message';
 import { ClientProvider } from '../ipc/client';
@@ -45,17 +39,6 @@ afterEach(() => {
 
 function withClient(ui: ReactNode): ReactNode {
   return <ClientProvider client={client}>{ui}</ClientProvider>;
-}
-
-function progress(patch: Partial<ScanProgress> = {}): ScanProgress {
-  return {
-    phase: 'discover',
-    repos: 0,
-    worktrees: 0,
-    bytes: 0,
-    currentPath: null,
-    ...patch,
-  };
 }
 
 function stubMatchMedia(matches: boolean): void {
@@ -184,8 +167,9 @@ describe('AppHeader freshness', () => {
     await user.click(screen.getByRole('button', { name: 'Rescan' }));
     expect(scanStart).toHaveBeenCalledWith({ force: true });
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Scanning…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Cancel scan' })).toBeEnabled();
     });
+    expect(screen.queryByRole('button', { name: 'Rescan' })).not.toBeInTheDocument();
   });
 
   it('says so when nothing has been scanned', () => {
@@ -227,71 +211,6 @@ describe('Chat dock', () => {
 });
 
 describe('ScanProgressOverlay', () => {
-  const PATH =
-    '/Users/someone/Documents/_dev/a-very-long-project-name/.claude/worktrees/feature-branch/packages/deep/src';
-
-  function run(patch: Partial<ScanProgress>): void {
-    act(() => {
-      useScanStore.setState({ status: 'running', progress: progress(patch) });
-    });
-  }
-
-  it('announces phase changes only; counts and path update outside the live region', () => {
-    useScanStore.setState({ status: 'running', progress: progress() });
-    render(withClient(<ScanProgressOverlay />));
-
-    const live = screen.getByRole('status');
-    expect(live).toHaveAttribute('aria-live', 'polite');
-    expect(live).toHaveTextContent('Finding repositories');
-    const observer = new MutationObserver(() => undefined);
-    observer.observe(live, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-    });
-
-    run({ repos: 3, worktrees: 7, bytes: 2_500_000_000, currentPath: PATH });
-    run({ repos: 4, worktrees: 9, bytes: 3_100_000_000, currentPath: `${PATH}/more` });
-    expect(observer.takeRecords()).toHaveLength(0);
-    expect(live).toHaveTextContent('Finding repositories');
-
-    const overlay = screen.getByRole('region', { name: 'Scan progress' });
-    expect(within(overlay).getByText('4')).toBeInTheDocument();
-    expect(within(overlay).getByText('9')).toBeInTheDocument();
-    expect(within(overlay).getByText('3.1 GB')).toBeInTheDocument();
-    const shown = middleEllipsis(`${PATH}/more`, OVERLAY_PATH_MAX_CHARS);
-    expect(within(overlay).getByText(shown)).toHaveAttribute('title', `${PATH}/more`);
-    expect(live).not.toHaveTextContent(shown);
-
-    run({ phase: 'git', repos: 4, worktrees: 9, bytes: 3_100_000_000, currentPath: PATH });
-    expect(live).toHaveTextContent('Reading git state');
-    expect(observer.takeRecords().length).toBeGreaterThan(0);
-    observer.disconnect();
-  });
-
-  it('Cancel calls scan:cancel', async () => {
-    const user = userEvent.setup();
-    const scanCancel = vi.spyOn(client, 'scanCancel');
-    useScanStore.setState({ status: 'running', progress: progress() });
-    render(withClient(<ScanProgressOverlay />));
-
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(scanCancel).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
-  });
-
-  it('can be sent to the background without cancelling', async () => {
-    const user = userEvent.setup();
-    const scanCancel = vi.spyOn(client, 'scanCancel');
-    useScanStore.setState({ status: 'running', progress: progress() });
-    render(withClient(<ScanProgressOverlay />));
-
-    await user.click(screen.getByRole('button', { name: 'Continue in background' }));
-    expect(screen.queryByRole('region', { name: 'Scan progress' })).not.toBeInTheDocument();
-    expect(scanCancel).not.toHaveBeenCalled();
-  });
-
   it('after a cancel it says the partial results are showing', () => {
     useScanStore.setState({
       status: 'failed',
@@ -326,7 +245,8 @@ describe('ScanProgressOverlay', () => {
         </>,
       ),
     );
-    expect(screen.getByRole('region', { name: 'Scan progress' })).toBeInTheDocument();
+    // While running, the overlay shows nothing: the old data stays on screen under the header.
+    expect(screen.queryByRole('region', { name: 'Scan progress' })).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: `Worktrees ${scan.worktrees.length}` }),
     ).toBeVisible();

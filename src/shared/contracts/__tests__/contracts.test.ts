@@ -290,6 +290,29 @@ describe('scan contracts', () => {
     ).toBe(false);
   });
 
+  it('carries done and total as optional counts for the current phase', () => {
+    // An event without them stays valid, so discover, docker and older senders keep parsing.
+    expect(ScanProgressSchema.safeParse(progressEvent).success).toBe(true);
+    const counted = { ...progressEvent, done: 2, total: 5 };
+    expect(ScanProgressSchema.safeParse(counted).success).toBe(true);
+    expect(ScanProgressSchema.safeParse({ ...progressEvent, done: 0, total: 0 }).success).toBe(
+      true,
+    );
+    expect(IPC_EVENTS['scan:progress'].safeParse(counted).success).toBe(true);
+    expect(
+      IPC_INVOKE['scan:current'].result.safeParse({
+        running: true,
+        progress: counted,
+        result: null,
+      }).success,
+    ).toBe(true);
+
+    for (const bad of [{ done: -1 }, { total: -1 }, { done: 1.5 }, { total: 2.5 }, { done: '2' }]) {
+      expect(ScanProgressSchema.safeParse({ ...progressEvent, ...bad }).success).toBe(false);
+    }
+    expect(ScanProgressSchema.safeParse({ ...counted, pending: 3 }).success).toBe(false);
+  });
+
   it('accepts scan:result {final:true, error}', () => {
     const failed = {
       ...scanResult,

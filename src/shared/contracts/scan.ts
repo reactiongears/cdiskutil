@@ -152,6 +152,13 @@ export const ScanProgressSchema = z
     worktrees: ByteCount,
     bytes: ByteCount,
     currentPath: z.string().max(4096).nullable(),
+    /**
+     * Units finished in the current phase: repos read in 'git', worktrees measured in 'size'.
+     * Omitted in 'discover' and 'docker', which have no unit count.
+     */
+    done: ByteCount.optional(),
+    /** Units the current phase will process in all; `done` counts up to it. */
+    total: ByteCount.optional(),
   })
   .refine((p) => p.phase !== 'failed' || p.error !== undefined, {
     message: 'error code required when phase is failed',

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   IPC_INVOKE,
   PLAN_TTL_MS,
@@ -11,6 +11,7 @@ import {
   type ScanResult,
   type SizeNode,
 } from '@shared/contracts';
+import { scanPercent } from '@lib/format/scan-progress';
 import { createFakeClient, type FakeClient } from '../fake-client';
 import { buildFixtureData, buildFixtureScan, buildLargeScan } from '../fixtures';
 import { SCENARIOS, scenarioFromSearch } from '../scenarios';
@@ -174,6 +175,38 @@ describe('scan', () => {
     expect(current.running).toBe(false);
     expect(current.result?.final).toBe(true);
     expect(value(await client.scanStart({ force: false })).status).toBe('cached');
+  });
+
+  it('counts repos read and worktrees measured, the way the scanner does', async () => {
+    const client = makeClient();
+    const progress: ScanProgress[] = [];
+    client.onScanProgress((p) => progress.push(p));
+    const results = collect<ScanResult>(client.onScanResult, (r) => r.final);
+    await client.scanStart({ force: true });
+    const final = (await results).at(-1) as ScanResult;
+
+    const inPhase = (phase: ScanProgress['phase']): ScanProgress[] =>
+      progress.filter((p) => p.phase === phase);
+    const repoCount = new Set(final.worktrees.map((w) => w.repo)).size;
+    const measurable = final.worktrees.filter((w) => !w.flags.missing).length;
+    expect(measurable).toBeLessThan(final.worktrees.length); // the fixtures include a missing one
+
+    expect(inPhase('git').every((p) => p.total === repoCount)).toBe(true);
+    expect(inPhase('git').at(-1)?.done).toBe(repoCount);
+    expect(inPhase('size').every((p) => p.total === measurable)).toBe(true);
+    expect(inPhase('size').at(-1)?.done).toBe(measurable);
+    for (const phase of ['git', 'size'] as const) {
+      const done = inPhase(phase).map((p) => p.done ?? 0);
+      expect(done).toEqual([...done].sort((a, b) => a - b));
+    }
+    for (const p of [...inPhase('discover'), ...inPhase('docker')]) {
+      expect(p).not.toHaveProperty('done');
+      expect(p).not.toHaveProperty('total');
+    }
+
+    const percents = progress.map(scanPercent);
+    expect(percents).toEqual([...percents].sort((a, b) => a - b));
+    expect(percents.at(-1)).toBe(90);
   });
 
   it('the failed scenario reports phase failed with a code, then a final result with error', async () => {
@@ -523,6 +556,27 @@ describe('scenarios', () => {
     expect(scenarioFromSearch('?scenario=disclaimer-unaccepted')).toEqual({
       disclaimerAccepted: false,
     });
+  });
+
+  it('the scanning scenario spaces a scan out over time, apart from invoke latency', async () => {
+    expect(scenarioFromSearch('?scenario=scanning')).toEqual({ scanStepMs: 700 });
+    vi.useFakeTimers();
+    try {
+      const client = makeClient(SCENARIOS.scanning);
+      const seen: ScanProgress[] = [];
+      client.onScanProgress((p) => seen.push(p));
+      await client.scanStart({ force: true });
+      expect(seen).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(699);
+      expect(seen).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(7 * 700);
+      expect(seen).toHaveLength(9);
+      expect(value(await client.scanCurrent()).running).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the large scenario serves 5,000 worktrees', async () => {

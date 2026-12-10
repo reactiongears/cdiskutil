@@ -339,8 +339,10 @@ describe('performance and imports', () => {
 
   // Wall-clock budgets are noisy when the whole suite runs in parallel workers. Warm up, then take
   // the median of several runs so one descheduled run cannot fail the check, and allow headroom on
-  // CI, where workers are oversubscribed. A real regression (an O(n^2) layout) misses by far more.
-  const BUDGET_MS = process.env.CI ? 150 : 50;
+  // CI, where workers are oversubscribed, and under coverage (test:ci), whose instrumentation
+  // slows every line. A real regression (an O(n^2) layout) misses by far more.
+  const BUDGET_MS =
+    process.env.CI !== undefined || process.env.VITEST_COVERAGE !== undefined ? 150 : 50;
   const RUNS = 7;
 
   function medianMs(fn: () => void): number {

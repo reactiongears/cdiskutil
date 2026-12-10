@@ -20,7 +20,7 @@
     "probe:agent": "electron-vite build && node scripts/probe-agent.mjs",
     "probe:sqlite": "node scripts/probe-sqlite.mjs",
     "test": "vitest run",
-    "test:ci": "vitest run --coverage",
+    "test:ci": "VITEST_COVERAGE=1 vitest run --coverage",
     "lint": "eslint .",
     "format": "prettier --write src tests scripts eslint-rules '*.{ts,js,json}'",
     "format:check": "prettier --check src tests scripts eslint-rules '*.{ts,js,json}'",

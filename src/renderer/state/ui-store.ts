@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import type { CleanupAction, ExecResult, ItemId, ScanResult } from '@shared/contracts';
 import { partialMeansGone } from './cleanup-outcome';
-import { useScanStore } from './scan-store';
 
 // No hover state lives in any store: hover is a ref plus a CSS class (spec 3.6).
 
@@ -41,8 +40,6 @@ export interface UiState {
   cleanupQueue: ReadonlyMap<ItemId, QueueEntry>;
   sheet: SheetState | null;
   notices: readonly Notice[];
-  /** The running scan was sent to the background: the overlay is hidden, the sidebar shows it. */
-  scanBackground: boolean;
   setRoute: (route: Route) => void;
   setSelectedNodeId: (id: string | null) => void;
   setZoomRootId: (id: string | null) => void;
@@ -56,7 +53,6 @@ export interface UiState {
   openSheet: (sheet: { source: SheetSource; planId: string }) => void;
   setSheetPhase: (phase: SheetPhase) => void;
   closeSheet: () => void;
-  setScanBackground: (background: boolean) => void;
   pushNotice: (text: string) => void;
   dismissNotice: (id: number) => void;
   /** Reconciles selection, queue and sheet after a final, error-free scan result. */
@@ -96,7 +92,6 @@ export const useUiStore = create<UiState>()((set) => ({
   cleanupQueue: new Map(),
   sheet: null,
   notices: [],
-  scanBackground: false,
   setRoute: (route) => {
     set({ route });
   },
@@ -144,9 +139,6 @@ export const useUiStore = create<UiState>()((set) => ({
   },
   closeSheet: () => {
     set({ sheet: null });
-  },
-  setScanBackground: (scanBackground) => {
-    set({ scanBackground });
   },
   pushNotice: (text) => {
     noticeSeq += 1;
@@ -212,16 +204,6 @@ export const useUiStore = create<UiState>()((set) => ({
 }));
 
 /** Standalone form for non-React callers (IPC event handlers). */
-export function applyCleanupResult(
-  results: readonly ExecResult[],
-  action?: CleanupAction,
-): void {
+export function applyCleanupResult(results: readonly ExecResult[], action?: CleanupAction): void {
   useUiStore.getState().applyCleanupResult(results, action);
 }
-
-// A new scan starts in the foreground: the background flag only lasts for the scan it was set on.
-useScanStore.subscribe((state, previous) => {
-  if (state.status === 'running' && previous.status !== 'running') {
-    useUiStore.setState({ scanBackground: false });
-  }
-});

@@ -26,6 +26,8 @@ export interface FakeClientOptions {
   disclaimerAccepted?: boolean;
   /** Delay before each invoke resolves and between streamed events. Default 0. */
   latencyMs?: number;
+  /** Delay between a scan's progress events, to watch it run. Defaults to latencyMs. */
+  scanStepMs?: number;
   /** Injectable clock (epoch ms); plan expiry and confirmation tokens follow it. */
   now?: () => number;
   /** Replaces the fixture dataset (tests use this to corrupt a fixture). */
@@ -36,6 +38,8 @@ export interface FakeClientOptions {
 
 export const SCENARIOS = {
   default: {},
+  // A scan that takes about 15 s instead of a blink, so the progress UI can be watched.
+  scanning: { scanStepMs: 700 },
   empty: { scan: 'empty' },
   'scan-failed': { scan: 'failed' },
   'permission-denied': { scan: 'permission_denied' },

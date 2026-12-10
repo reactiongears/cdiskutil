@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { freshness } from '@lib/format/format';
+import { formatBytes, freshness } from '@lib/format/format';
+import { scanPercent, scanPhaseLabel } from '@lib/format/scan-progress';
 import { useClient } from '../ipc/client';
 import { useScanStore } from '../state/scan-store';
 import { useUiStore, type Route } from '../state/ui-store';
 import { NAV_ITEMS } from './sidebar';
+import { ScanProgressBar } from './scan-progress-bar';
 import { cx } from './cx';
 import styles from './app-header.module.css';
 
@@ -27,6 +29,59 @@ function useNow(intervalMs: number): number {
     };
   }, [intervalMs]);
   return now;
+}
+
+/**
+ * Stands in for the freshness line while a scan runs: a spinner, the phase with the counts that
+ * are known so far, and a thin bar along the header's bottom edge. Reads the progress itself,
+ * so the rest of the header does not re-render on every update.
+ */
+function ScanActivity(): ReactNode {
+  const progress = useScanStore((state) => state.progress);
+  const percent = scanPercent(progress);
+
+  const details: string[] = [];
+  if (progress !== null) {
+    const total = progress.total ?? 0;
+    if (total > 0) details.push(`${progress.done ?? 0} of ${total}`);
+    if (progress.bytes > 0) details.push(formatBytes(progress.bytes));
+    details.push(`${percent}%`);
+  }
+
+  return (
+    <>
+      <div className={styles.freshness}>
+        <span className={styles.spinner} aria-hidden="true" />
+        <span className={styles.scanText}>
+          {/* Only the phase is announced: the counts change up to ten times a second. */}
+          <span role="status" aria-live="polite" className={styles.phase}>
+            {progress === null ? 'Starting scan…' : scanPhaseLabel(progress.phase)}
+          </span>
+          {details.length > 0 ? ` · ${details.join(' · ')}` : null}
+        </span>
+      </div>
+      <ScanProgressBar percent={percent} />
+    </>
+  );
+}
+
+/** Stops the running scan; what it found so far stays on screen. */
+function CancelScanButton(): ReactNode {
+  const client = useClient();
+  const [cancelling, setCancelling] = useState(false);
+  return (
+    <button
+      type="button"
+      className={styles.rescan}
+      disabled={cancelling}
+      onClick={() => {
+        setCancelling(true);
+        void client.scanCancel();
+      }}
+    >
+      {cancelling ? 'Cancelling…' : 'Cancel scan'}
+    </button>
+  );
 }
 
 export function AppHeader(): ReactNode {
@@ -72,22 +127,30 @@ export function AppHeader(): ReactNode {
       </div>
       <div className={styles.section}>{sectionLabel(route)}</div>
       <div className={styles.spacer} />
-      <div className={styles.freshness}>
-        <span
-          className={cx(
-            styles.dot,
-            fresh === null && styles.dotIdle,
-            fresh?.expired === true && styles.dotStale,
-          )}
-        />
-        <span>{freshnessText}</span>
-        {fresh?.expired === true ? (
-          <span className={styles.badge}>Out of date — Rescan</span>
-        ) : null}
-      </div>
-      <button type="button" className={styles.rescan} disabled={scanning} onClick={rescan}>
-        {scanning ? 'Scanning…' : 'Rescan'}
-      </button>
+      {scanning ? (
+        <ScanActivity />
+      ) : (
+        <div className={styles.freshness}>
+          <span
+            className={cx(
+              styles.dot,
+              fresh === null && styles.dotIdle,
+              fresh?.expired === true && styles.dotStale,
+            )}
+          />
+          <span>{freshnessText}</span>
+          {fresh?.expired === true ? (
+            <span className={styles.badge}>Out of date — Rescan</span>
+          ) : null}
+        </div>
+      )}
+      {scanning ? (
+        <CancelScanButton />
+      ) : (
+        <button type="button" className={styles.rescan} onClick={rescan}>
+          Rescan
+        </button>
+      )}
     </header>
   );
 }

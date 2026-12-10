@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
-import type { AppError, ErrorCode } from '@shared/contracts';
+import type { AppError, ErrorCode, ScanProgress } from '@shared/contracts';
+import { formatBytes } from '@lib/format/format';
+import { scanPercent, scanPhaseLabel } from '@lib/format/scan-progress';
 import { StatusMessage } from '../../components/status-message';
 import { useClient, type CduClient } from '../../ipc/client';
 import { useScanStore } from '../../state/scan-store';
 import { useSettingsStore } from '../../state/settings-store';
 import { useUiStore } from '../../state/ui-store';
+import { ScanRing } from './scan-ring';
 import styles from './overview.module.css';
 
 /** Starts a scan and mirrors the outcome into the scan store, like the header's Rescan. */
@@ -181,11 +184,41 @@ export function PermissionDeniedBanner({ paths }: { paths: readonly string[] }):
   );
 }
 
-/** Shown while the first scan has no result yet. */
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/** What the scan has found so far, e.g. "12 repos · 38 worktrees · 3.2 GB". */
+function foundSoFar(progress: ScanProgress): string {
+  return [
+    plural(progress.repos, 'repo'),
+    plural(progress.worktrees, 'worktree'),
+    formatBytes(progress.bytes),
+  ].join(' · ');
+}
+
+/**
+ * Shown while the first scan has no result yet: a ring that fills with the scan's progress, the
+ * phase, what has been found so far and the folder being read. With no progress event yet the
+ * ring just turns.
+ */
 export function ScanningState(): ReactNode {
+  const progress = useScanStore((state) => state.progress);
+  const path = progress?.currentPath ?? null;
+
   return (
-    <p className={styles.waiting} role="status">
-      Scanning your dev folders…
-    </p>
+    <div className={styles.scanStage}>
+      <div className={styles.scanCard}>
+        <ScanRing percent={progress === null ? null : scanPercent(progress)} />
+        {/* Only the phase is announced: the counts and the path change up to ten times a second. */}
+        <div role="status" aria-live="polite" className={styles.scanPhase}>
+          {progress === null ? 'Starting scan…' : scanPhaseLabel(progress.phase)}
+        </div>
+        <p className={styles.scanCounts}>{progress === null ? null : foundSoFar(progress)}</p>
+        <p className={styles.scanPath} title={path ?? undefined}>
+          <span className={styles.scanPathText}>{path}</span>
+        </p>
+      </div>
+    </div>
   );
 }

@@ -341,6 +341,7 @@ interface ActiveRun {
 
 export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
   const latencyMs = options.latencyMs ?? 0;
+  const scanStepMs = options.scanStepMs ?? latencyMs;
   const now = options.now ?? (() => Date.now());
   const auth = options.auth ?? 'signed_in';
   const authBlocked = auth !== 'signed_in';
@@ -496,8 +497,13 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
         worktrees,
         bytes: 0,
         currentPath: pathAt(worktrees),
+        // Repos read so far: the share of worktrees listed, as the scanner reads repo by repo.
+        done: Math.ceil((repoCount * worktrees) / paths.length),
+        total: repoCount,
       });
     }
+    // A missing worktree has nothing on disk to measure, so the scanner does not count it.
+    const measurable = dataset.worktrees.filter((w) => !w.flags.missing).length;
     for (let step = 1; step <= SCAN_PROGRESS_STEPS; step += 1) {
       snapshots.push({
         phase: 'size',
@@ -505,6 +511,8 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
         worktrees: paths.length,
         bytes: Math.floor((totalBytes * step) / SCAN_PROGRESS_STEPS),
         currentPath: pathAt(Math.ceil((paths.length * step) / SCAN_PROGRESS_STEPS)),
+        done: Math.ceil((measurable * step) / SCAN_PROGRESS_STEPS),
+        total: measurable,
       });
     }
     snapshots.push({
@@ -522,7 +530,7 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
     for (const snapshot of progressSnapshots()) {
       scan.progress = snapshot;
       emit('scan:progress', snapshot);
-      await sleep(latencyMs);
+      await sleep(scanStepMs);
       if (disposed || scan.cancelled) break;
       if (!partialSent && snapshot.phase === 'size') {
         partialSent = true;

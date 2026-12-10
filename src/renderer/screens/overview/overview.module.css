@@ -16,10 +16,58 @@
   font-size: 15px;
 }
 
-.waiting {
-  margin: 0;
+/*
+ * Scan in progress, before there is anything else to show: a card in the middle of the space under
+ * the title (the viewport minus the header, the padding and the title).
+ */
+.scanStage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - 190px);
+}
+
+.scanCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  width: min(440px, 100%);
+  padding: 28px 28px 24px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.scanPhase {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.scanCounts {
+  min-height: 21px;
+  color: var(--color-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* One line, cut off at the start so the name of the folder being read stays visible. */
+.scanPath {
+  align-self: stretch;
+  min-height: 18px;
+  overflow: hidden;
   color: var(--color-muted);
-  font-size: 15px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+}
+
+/* The path itself reads left to right: only the line is flipped, to put the cut at its start. */
+.scanPathText {
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 /* Chart / List switch */

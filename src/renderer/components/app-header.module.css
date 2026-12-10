@@ -1,4 +1,5 @@
 .header {
+  position: relative; /* anchors the scan progress bar on the bottom edge */
   display: flex;
   flex-wrap: wrap;
   flex: 0 0 auto;
@@ -56,6 +57,38 @@
   background: var(--color-warn-bg);
   border: 1px solid var(--color-warn-border);
   border-radius: 10px;
+}
+
+/* While scanning: a small accent ring that turns, then the phase and its counts. */
+.spinner {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-border-strong);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion: the ring stays put, with its accent arc, and the text carries the progress. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+.scanText {
+  font-variant-numeric: tabular-nums;
+}
+
+.phase {
+  color: var(--color-text-soft);
 }
 
 .rescan {
