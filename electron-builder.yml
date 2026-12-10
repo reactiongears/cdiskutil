@@ -27,6 +27,7 @@ afterPack: scripts/after-pack-fuses.cjs
 
 mac:
   category: public.app-category.developer-tools
+  icon: build/icon.icns
   target:
     - target: dmg
   # Unsigned: identity null skips signing (the hook leaves an ad-hoc signature for Apple Silicon).
