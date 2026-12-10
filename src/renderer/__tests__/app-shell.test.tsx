@@ -197,7 +197,7 @@ describe('AppHeader freshness', () => {
 describe('Chat dock', () => {
   it('stays docked at wide widths', () => {
     stubMatchMedia(false);
-    render(<ChatDock />);
+    render(withClient(<ChatDock />));
     expect(screen.queryByRole('button', { name: 'Ask Claude' })).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Ask Claude' })).toBeVisible();
   });
@@ -205,7 +205,7 @@ describe('Chat dock', () => {
   it('collapses to a toggle below 1100 px and keeps the panel mounted', async () => {
     const user = userEvent.setup();
     stubMatchMedia(true);
-    render(<ChatDock />);
+    render(withClient(<ChatDock />));
 
     const toggle = screen.getByRole('button', { name: 'Ask Claude' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
