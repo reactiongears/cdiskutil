@@ -38,6 +38,7 @@ function setup(overrides: Partial<ComposeOptions> = {}) {
       const i = listeners.indexOf(listener);
       if (i >= 0) listeners.splice(i, 1);
     },
+    quit: vi.fn(),
   };
   const noFork = () => {
     throw new Error('a utility process must not be forked during composition');

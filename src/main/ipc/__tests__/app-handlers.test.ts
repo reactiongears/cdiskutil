@@ -18,16 +18,18 @@ function setup(overrides: Partial<AppHandlerDeps> = {}) {
   const shell = { openExternal: vi.fn(async () => undefined) };
   const tools = { status: vi.fn(async (): Promise<ToolsStatus> => notFoundStatus()) };
   const getWindow = vi.fn(() => null);
+  const app = { quit: vi.fn() };
   registerAppHandlers(gateway as never, {
     dialog: dialog as never,
     shell: shell as never,
     getWindow,
     tools,
+    app,
     ...overrides,
   });
   const call = (channel: InvokeChannel, args?: unknown) =>
     Promise.resolve((handlers.get(channel) as Handler)(args as never));
-  return { handlers, dialog, shell, tools, getWindow, call };
+  return { handlers, dialog, shell, tools, getWindow, app, call };
 }
 
 function notFoundStatus(): ToolsStatus {
@@ -36,12 +38,13 @@ function notFoundStatus(): ToolsStatus {
 }
 
 describe('registerAppHandlers', () => {
-  it('registers exactly the four app channels', () => {
+  it('registers exactly the five app channels', () => {
     const { handlers } = setup();
     expect([...handlers.keys()].sort()).toEqual([
       'dialog:pickDirectory',
       'shell:openExternal',
       'system:openPrivacySettings',
+      'system:quit',
       'tools:status',
     ]);
   });
@@ -118,6 +121,22 @@ describe('registerAppHandlers', () => {
       const { call, shell } = setup();
       shell.openExternal.mockRejectedValue(new Error('denied'));
       await expect(call('system:openPrivacySettings')).resolves.toEqual({ opened: false });
+    });
+  });
+
+  describe('system:quit', () => {
+    it('asks the app to quit, once, and says it was requested', async () => {
+      const { call, app } = setup();
+      await expect(call('system:quit')).resolves.toEqual({ requested: true });
+      expect(app.quit).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets a throwing app.quit() surface as an error for the gateway to map', () => {
+      const { call, app } = setup();
+      app.quit.mockImplementation(() => {
+        throw new Error('a before-quit listener threw');
+      });
+      expect(() => call('system:quit')).toThrow('a before-quit listener threw');
     });
   });
 

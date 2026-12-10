@@ -11,6 +11,7 @@ import {
   CleanupProgressSchema,
   CleanupRunResultSchema,
   DEFAULT_SETTINGS,
+  DELETE_DISCLAIMER,
   DockerInfoSchema,
   DockerItemSchema,
   DockerMetaSchema,
@@ -396,12 +397,35 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.staleDays).toBe(14);
     expect(DEFAULT_SETTINGS.summaryAutoGenerate).toBe(true);
     expect(DEFAULT_SETTINGS.firstRunCompleted).toBe(false);
+    expect(DEFAULT_SETTINGS.disclaimerAccepted).toBe(false);
   });
 
   it('settings:set accepts a partial patch', () => {
     expect(IPC_INVOKE['settings:set'].args.safeParse({ staleDays: 30 }).success).toBe(true);
     expect(IPC_INVOKE['settings:set'].args.safeParse({ staleDays: 0 }).success).toBe(false);
     expect(IPC_INVOKE['settings:set'].args.safeParse({ unknown: 1 }).success).toBe(false);
+  });
+
+  it('settings:set takes the disclaimer acceptance as a boolean only', () => {
+    const args = IPC_INVOKE['settings:set'].args;
+    expect(args.safeParse({ disclaimerAccepted: true }).success).toBe(true);
+    expect(args.safeParse({ disclaimerAccepted: 'yes' }).success).toBe(false);
+  });
+
+  it('SettingsSchema is strict: a settings object without disclaimerAccepted is rejected', () => {
+    // Why settings-service reads stored settings over DEFAULT_SETTINGS (see its migration test).
+    const legacy: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacy['disclaimerAccepted'];
+    expect(SettingsSchema.safeParse(legacy).success).toBe(false);
+    expect(SettingsSchema.safeParse({ ...legacy, disclaimerAccepted: false }).success).toBe(true);
+  });
+});
+
+describe('delete disclaimer', () => {
+  it('is exactly the wording the product requires', () => {
+    expect(DELETE_DISCLAIMER).toBe(
+      'This application deletes items forever and they cannot be recovered. Use at your own risk and be mindful of what you agree to have it delete.',
+    );
   });
 });
 
@@ -432,6 +456,7 @@ describe('ipc map', () => {
       'dialog:pickDirectory',
       'shell:openExternal',
       'system:openPrivacySettings',
+      'system:quit',
     ]) {
       expect(invoke).toContain(channel);
     }
@@ -483,6 +508,14 @@ describe('ipc map', () => {
       IPC_INVOKE['scan:current'].result.safeParse({ running: false, progress: null, result: null })
         .success,
     ).toBe(true);
+  });
+
+  it('system:quit takes no arguments and answers that the quit was requested', () => {
+    expect(IPC_INVOKE['system:quit'].args.safeParse(undefined).success).toBe(true);
+    expect(IPC_INVOKE['system:quit'].args.safeParse({}).success).toBe(false);
+    expect(IPC_INVOKE['system:quit'].result.safeParse({ requested: true }).success).toBe(true);
+    expect(IPC_INVOKE['system:quit'].result.safeParse({ requested: false }).success).toBe(false);
+    expect(IPC_INVOKE['system:quit'].result.safeParse({}).success).toBe(false);
   });
 
   it('plan:confirm keys typedConfirms by ItemId', () => {

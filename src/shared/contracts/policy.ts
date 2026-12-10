@@ -54,6 +54,13 @@ export const EXTERNAL_LINK_HOSTS = [
   'claude.ai',
 ] as const;
 
+/**
+ * The warning the user must accept before the app can be used (launch gate) and that is repeated
+ * beside the Delete button on the confirmation sheet. The one place this wording lives.
+ */
+export const DELETE_DISCLAIMER =
+  'This application deletes items forever and they cannot be recovered. Use at your own risk and be mindful of what you agree to have it delete.';
+
 export const STDERR_SUMMARY_MAX = 500;
 export const CHAT_TEXT_MAX = 4000;
 export const ITEM_ID_MAX = 4096;

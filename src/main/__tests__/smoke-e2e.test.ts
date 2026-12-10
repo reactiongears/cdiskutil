@@ -150,7 +150,7 @@ async function makeHarness(options: {
     userDataDir: options.userDataDir,
     homeDir: options.scratchHome,
     gateway,
-    app: { on: () => undefined, removeListener: () => undefined },
+    app: { on: () => undefined, removeListener: () => undefined, quit: () => undefined },
     dialog: { showOpenDialog: vi.fn() } as never,
     shell: { openExternal: vi.fn() } as never,
     getWindow: () => null,

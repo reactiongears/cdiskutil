@@ -3,6 +3,7 @@ import { AppHeader } from './components/app-header';
 import { ChatDock } from './components/chat/chat-dock';
 import { cx } from './components/cx';
 import { ConfirmSheetHost } from './components/confirm-sheet/confirm-sheet-host';
+import { DisclaimerGate } from './components/disclaimer-gate';
 import { IpcErrorStates } from './components/ipc-error-states';
 import { NoticeBanner } from './components/notice-banner';
 import { ScanProgressOverlay } from './components/scan-progress-overlay';
@@ -44,15 +45,18 @@ export function App(): ReactNode {
   useSettingsLoader();
   const settingsLoaded = useSettingsStore((state) => state.loaded);
   const settingsFailed = useSettingsStore((state) => state.lastError !== null);
+  const disclaimerAccepted = useSettingsStore((state) => state.disclaimerAccepted);
   const firstRunCompleted = useSettingsStore((state) => state.firstRunCompleted);
-  // No launch scan until settings are known and the first-run wizard is done.
-  useScanSubscription({ autoScan: settingsLoaded && firstRunCompleted });
+  // No launch scan until settings are known, the disclaimer is accepted and the wizard is done.
+  useScanSubscription({ autoScan: settingsLoaded && disclaimerAccepted && firstRunCompleted });
   const route = useUiStore((state) => state.route);
 
-  if (settingsLoaded && !firstRunCompleted) return <FirstRunWizard />;
-  // Until settings:get answers, the shell stays mounted but invisible (no wizard/app flash). If it
-  // failed, show the shell so its error state is visible.
+  // Until settings:get answers, the shell stays mounted but invisible (no gate/wizard/app flash).
   const pending = !settingsLoaded && !settingsFailed;
+  // The delete disclaimer comes before everything else, the first-run wizard included. It fails
+  // closed: when settings could not be read, acceptance is unknown, so the user is asked again.
+  if (!pending && !disclaimerAccepted) return <DisclaimerGate />;
+  if (settingsLoaded && !firstRunCompleted) return <FirstRunWizard />;
 
   return (
     <div className={cx(layout.app, pending && firstRun.pending)}>

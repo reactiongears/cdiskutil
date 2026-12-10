@@ -7,6 +7,8 @@ import { useClient, type CduClient } from '../ipc/client';
 export interface SettingsState {
   /** True after settings:get has returned once. Gates first-run routing and launch auto-scan. */
   loaded: boolean;
+  /** The user accepted the delete disclaimer. Gates the whole app, the first-run wizard included. */
+  disclaimerAccepted: boolean;
   firstRunCompleted: boolean;
   summaryAutoGenerate: boolean;
   devRoots: string[];
@@ -21,6 +23,7 @@ export interface SettingsState {
 
 export const useSettingsStore = create<SettingsState>()((set) => ({
   loaded: false,
+  disclaimerAccepted: DEFAULT_SETTINGS.disclaimerAccepted,
   firstRunCompleted: DEFAULT_SETTINGS.firstRunCompleted,
   summaryAutoGenerate: DEFAULT_SETTINGS.summaryAutoGenerate,
   devRoots: DEFAULT_SETTINGS.devRoots,
@@ -31,6 +34,7 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   apply: (view) => {
     set({
       loaded: true,
+      disclaimerAccepted: view.disclaimerAccepted,
       firstRunCompleted: view.firstRunCompleted,
       summaryAutoGenerate: view.summaryAutoGenerate,
       devRoots: view.devRoots,

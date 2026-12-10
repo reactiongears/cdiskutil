@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CleanupAction, CleanupPlan, ErrorCode, IpcResult } from '@shared/contracts';
+import { DELETE_DISCLAIMER } from '@shared/contracts';
 import { displayArgv } from '@lib/format/display-argv';
 import { formatBytes } from '@lib/format/format';
 import { ClientProvider } from '../../../ipc/client';
@@ -226,6 +227,30 @@ describe('ConfirmSheet contents', () => {
     await openSheet([MERGED_A], { source: 'queue' });
     expect(screen.queryByText(CHAT_SOURCE_LINE)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back to chat' })).not.toBeInTheDocument();
+  });
+
+  it('repeats the delete disclaimer as a warning in the action bar with the Delete button', async () => {
+    await openSheet([MERGED_A]);
+    const actions = deleteButton().closest('footer')!;
+    expect(within(actions).getByText(DELETE_DISCLAIMER)).toBeVisible();
+    // Screen readers hear it when they reach the button that deletes.
+    expect(deleteButton()).toHaveAccessibleDescription(DELETE_DISCLAIMER);
+  });
+
+  it('shows the disclaimer on a chat plan too', async () => {
+    await openSheet([MERGED_A], { source: 'chat' });
+    expect(screen.getByText(DELETE_DISCLAIMER)).toBeVisible();
+  });
+
+  it('shows the disclaimer while the plan is still loading', async () => {
+    const planId = await createPlan([MERGED_A]);
+    vi.spyOn(client, 'planGet').mockImplementation(
+      () => new Promise<IpcResult<CleanupPlan>>(() => undefined),
+    );
+    useUiStore.getState().openSheet({ source: 'queue', planId });
+    render(ui(<ConfirmSheetHost />));
+    expect(header()).toBe('Loading plan…');
+    expect(screen.getByText(DELETE_DISCLAIMER)).toBeVisible();
   });
 
   it('renders the reassurance from the included items', async () => {

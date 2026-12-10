@@ -8,6 +8,9 @@
 
 </div>
 
+> [!WARNING]
+> **This application deletes items forever and they cannot be recovered.** Use at your own risk and be mindful of what you agree to have it delete.
+
 ---
 
 cdiskutil is a macOS desktop app that scans your machine for the two kinds of clutter that build up fastest when you work with Claude Code: **git worktrees** and **Docker** data. It shows the clutter in a radial chart in the style of DaisyDisk. Each item is sorted by how safe it is to remove, and a short plain-English summary from Claude says what each worktree was for. Nothing is deleted until you have seen the exact command and confirmed it.
@@ -90,12 +93,16 @@ npm run dev           # development build with hot reload
 
 ## How to use it
 
-1. **First run.** A short wizard asks where your code lives. cdiskutil always looks at repos referenced in `~/.claude/projects`, and you can add dev roots (such as `~/code`) and individual paths. These can be changed later in Settings.
-2. **Scan.** The first scan walks your repos and asks Docker for its inventory. Later launches use the 24-hour cache. Press **Rescan** to refresh.
-3. **Explore.** Click a sunburst segment to zoom in, and press Esc to zoom out. Use the **Worktrees** and **Docker** tabs to filter and sort, and select a row to see its details and Claude's summary.
-4. **Queue cleanups.** Add items to the cleanup queue from the tables, the tiles or the detail panel. Choose **Remove worktree + branch** or **Clear build dirs only**.
-5. **Or ask Claude.** In the chat panel, try *"what's safe to delete?"* or *"plan a cleanup of everything merged older than two weeks"*. Claude replies with a plan card. Opening it loads the plan into the same confirmation sheet.
-6. **Review and confirm.** The sheet lists each item, its exact command, any override or typed confirmation it needs, and the total to be freed. Confirm, then watch each item go from queued to running to done, with the measured space you got back.
+1. **Accept the disclaimer.** The first time you open the app, a "Before you start" screen explains that deletions are permanent. Tick "I understand" to continue, or quit. You're asked once, and the same warning appears beside the Delete button on every confirmation.
+
+   ![Before you start](docs/screenshots/disclaimer.png)
+
+2. **First run.** A short wizard asks where your code lives. cdiskutil always looks at repos referenced in `~/.claude/projects`, and you can add dev roots (such as `~/code`) and individual paths. These can be changed later in Settings.
+3. **Scan.** The first scan walks your repos and asks Docker for its inventory. Later launches use the 24-hour cache. Press **Rescan** to refresh.
+4. **Explore.** Click a sunburst segment to zoom in, and press Esc to zoom out. Use the **Worktrees** and **Docker** tabs to filter and sort, and select a row to see its details and Claude's summary.
+5. **Queue cleanups.** Add items to the cleanup queue from the tables, the tiles or the detail panel. Choose **Remove worktree + branch** or **Clear build dirs only**.
+6. **Or ask Claude.** In the chat panel, try *"what's safe to delete?"* or *"plan a cleanup of everything merged older than two weeks"*. Claude replies with a plan card. Opening it loads the plan into the same confirmation sheet.
+7. **Review and confirm.** The sheet lists each item, its exact command, any override or typed confirmation it needs, and the total to be freed. Confirm, then watch each item go from queued to running to done, with the measured space you got back.
 
 "Stale" means untouched for 14 days by default. You can change that in Settings.
 

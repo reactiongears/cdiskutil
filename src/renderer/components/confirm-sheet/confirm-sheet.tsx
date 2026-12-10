@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppError, CleanupPlan, ItemId, PlanItem } from '@shared/contracts';
+import { DELETE_DISCLAIMER } from '@shared/contracts';
 import { formatBytes } from '@lib/format/format';
 import { buildReassurance } from '@lib/safety/display';
 import { useClient } from '../../ipc/client';
@@ -125,6 +126,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const disclaimerId = useId();
   const inFlight = useRef(false);
   const appliedRunId = useRef<string | null>(null);
   // Set by Retry failed: the review it opens puts focus on Cancel.
@@ -503,6 +505,9 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
           </div>
 
           <footer className={styles.actions}>
+            <p id={disclaimerId} className={styles.disclaimer}>
+              {DELETE_DISCLAIMER}
+            </p>
             {source === 'chat' ? (
               <button
                 type="button"
@@ -539,6 +544,7 @@ export function ConfirmSheet({ sheet }: ConfirmSheetProps): ReactNode {
               className={styles.danger}
               disabled={!busy && !canConfirm}
               aria-busy={busy}
+              aria-describedby={disclaimerId}
               onClick={() => void confirm()}
             >
               {busy ? 'Deleting…' : `Delete ${plural(included.length, 'item', 'items')}`}

@@ -355,6 +355,8 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
     ...DEFAULT_SETTINGS,
     devRoots: [DEV_ROOT],
     firstRunCompleted: true,
+    // Accepted unless a test (or the dev server's scenario) is about the launch gate.
+    disclaimerAccepted: options.disclaimerAccepted ?? true,
   };
 
   const listeners = new Map<EventChannel, Set<(payload: unknown) => void>>();
@@ -912,6 +914,8 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
       success({ path: options.pickDirectory === undefined ? DEV_ROOT : options.pickDirectory }),
     'shell:openExternal': () => success({ opened: true }),
     'system:openPrivacySettings': () => success({ opened: true }),
+    // There is no process to end in a browser or a test; callers spy on systemQuit.
+    'system:quit': () => success({ requested: true as const }),
   };
 
   async function call<C extends InvokeChannel>(
@@ -950,6 +954,7 @@ export function createFakeClient(options: FakeClientOptions = {}): FakeClient {
     dialogPickDirectory: () => call('dialog:pickDirectory', undefined),
     shellOpenExternal: (args) => call('shell:openExternal', args),
     systemOpenPrivacySettings: () => call('system:openPrivacySettings', undefined),
+    systemQuit: () => call('system:quit', undefined),
     onScanProgress: subscribe('scan:progress'),
     onScanResult: subscribe('scan:result'),
     onCleanupProgress: subscribe('cleanup:progress'),

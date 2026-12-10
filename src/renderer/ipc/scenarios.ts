@@ -19,6 +19,11 @@ export interface FakeClientOptions {
   cleanup?: CleanupScenario;
   /** Directory returned by dialog:pickDirectory; null simulates cancelling the dialog. */
   pickDirectory?: string | null;
+  /**
+   * Whether settings:get reports the delete disclaimer as accepted. Default true, so only a test
+   * of the launch gate (or the dev server's `disclaimer-unaccepted` scenario) sees the modal.
+   */
+  disclaimerAccepted?: boolean;
   /** Delay before each invoke resolves and between streamed events. Default 0. */
   latencyMs?: number;
   /** Injectable clock (epoch ms); plan expiry and confirmation tokens follow it. */
@@ -45,6 +50,7 @@ export const SCENARIOS = {
   'summaries-pending': { summaries: 'pending' },
   'cleanup-failed': { cleanup: 'failed' },
   'cleanup-skipped-changed': { cleanup: 'skipped_changed' },
+  'disclaimer-unaccepted': { disclaimerAccepted: false },
 } as const satisfies Record<string, FakeClientOptions>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

@@ -487,6 +487,21 @@ describe('auth, summaries and settings', () => {
     expect(value(await makeClient().dialogPickDirectory()).path).toContain('_dev');
   });
 
+  it('reports the delete disclaimer as accepted unless the scenario says otherwise', async () => {
+    expect(value(await makeClient().settingsGet()).disclaimerAccepted).toBe(true);
+
+    const fresh = makeClient(SCENARIOS['disclaimer-unaccepted']);
+    expect(value(await fresh.settingsGet()).disclaimerAccepted).toBe(false);
+    expect(value(await fresh.settingsSet({ disclaimerAccepted: true })).disclaimerAccepted).toBe(
+      true,
+    );
+    expect(value(await fresh.settingsGet()).disclaimerAccepted).toBe(true);
+  });
+
+  it('answers system:quit without ending anything', async () => {
+    expect(value(await makeClient().systemQuit())).toEqual({ requested: true });
+  });
+
   it('opens only allowlisted external links', async () => {
     const client = makeClient();
     expect(value(await client.shellOpenExternal({ url: 'https://github.com/x' })).opened).toBe(
@@ -505,6 +520,9 @@ describe('scenarios', () => {
       latencyMs: 20,
     });
     expect(scenarioFromSearch('')).toEqual({});
+    expect(scenarioFromSearch('?scenario=disclaimer-unaccepted')).toEqual({
+      disclaimerAccepted: false,
+    });
   });
 
   it('the large scenario serves 5,000 worktrees', async () => {

@@ -332,6 +332,18 @@ describe('settings store', () => {
       devRoots: ['/Users/x/dev'],
     });
   });
+
+  it('treats the disclaimer as not accepted until settings say it was', async () => {
+    expect(useSettingsStore.getState().disclaimerAccepted).toBe(false);
+
+    const unaccepted = createFakeClient({ disclaimerAccepted: false });
+    await loadSettings(unaccepted);
+    unaccepted.dispose();
+    expect(useSettingsStore.getState()).toMatchObject({ loaded: true, disclaimerAccepted: false });
+
+    expect(await updateSettings(client, { disclaimerAccepted: true })).toBe(true);
+    expect(useSettingsStore.getState().disclaimerAccepted).toBe(true);
+  });
 });
 
 describe('throttle', () => {

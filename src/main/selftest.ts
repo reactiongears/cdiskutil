@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { App, BrowserWindow, Net, WebContents } from 'electron';
-import { ScannerEventSchema, ScannerResponseSchema } from '@shared/contracts';
+import { DELETE_DISCLAIMER, ScannerEventSchema, ScannerResponseSchema } from '@shared/contracts';
 import { APP_ENTRY_URL, APP_ORIGIN, RENDERER_CSP } from './app-protocol';
 import { createUtilityHost, type UtilityHostDeps } from './utility/utility-host';
 
@@ -15,7 +15,9 @@ import { createUtilityHost, type UtilityHostDeps } from './utility/utility-host'
 // `wt-merged` worktree, the Overview sunburst has paths, and capturePage PNGs of Overview,
 // Worktrees, Docker, the first-run wizard and the confirmation sheet land in the screenshot directory. The sheet is
 // opened for review only: the self-test never presses Delete, and it checks that the fixture
-// worktree is still on disk afterwards.
+// worktree is still on disk afterwards. It also checks the delete-disclaimer gate in the real
+// window (only the gate shows until it is accepted, and the acceptance persists), then seeds the
+// disclaimer as accepted so the rest of the run reaches the screens.
 
 /** How the self-test reaches the scanner: the built entry path and the Electron-bound deps. */
 export interface SelftestScanner {
@@ -143,20 +145,73 @@ async function shoot(
   );
 }
 
+async function reloadPage(wc: WebContents): Promise<void> {
+  const reloaded = new Promise<void>((resolve) => wc.once('did-finish-load', () => resolve()));
+  wc.reload();
+  await reloaded;
+}
+
 /**
  * Settings live in the self-test's own userData, so they are set through the real settings:set
  * channel and the page is reloaded to pick them up (the renderer reads them once at load).
  */
-async function setFirstRunCompleted(wc: WebContents, completed: boolean): Promise<void> {
+async function seedSettings(
+  wc: WebContents,
+  patch: { firstRunCompleted: boolean; disclaimerAccepted: boolean },
+): Promise<void> {
   const saved = (await wc.executeJavaScript(
-    `window.cdu.settingsSet({ firstRunCompleted: ${completed ? 'true' : 'false'} }).then((r) => JSON.stringify(r))`,
+    `window.cdu.settingsSet(${JSON.stringify(patch)}).then((r) => JSON.stringify(r))`,
   )) as string;
+  log(`settings:set ${JSON.stringify(patch)} (${saved.startsWith('{"ok":true') ? 'ok' : saved})`);
+  await reloadPage(wc);
+}
+
+/** The delete disclaimer is always seeded as accepted: only checkDisclaimerGate looks at the gate. */
+const setFirstRunCompleted = (wc: WebContents, completed: boolean): Promise<void> =>
+  seedSettings(wc, { firstRunCompleted: completed, disclaimerAccepted: true });
+
+const WIZARD_SHOWN = `[...document.querySelectorAll('h1, h2')].some((h) => h.textContent === 'Welcome to cdiskutil')`;
+
+/** The disclaimer gate's primary button; it stays disabled until the acknowledgement is ticked. */
+const GATE_CONTINUE = 'I understand, continue';
+
+/**
+ * The delete disclaimer comes before everything else. With it unaccepted the real window (a real
+ * <dialog>, which jsdom cannot show) must offer only the gate: its text, its icon (a bundled file
+ * served over app:// under the CSP), focus on its checkbox, the primary button blocked and no app
+ * shell. Ticking the box and pressing the button saves the acceptance (the wizard follows, as
+ * firstRunCompleted is false), and a reload must not bring the gate back.
+ */
+async function checkDisclaimerGate(wc: WebContents, fail: (reason: string) => void): Promise<void> {
+  await seedSettings(wc, { firstRunCompleted: false, disclaimerAccepted: false });
+  const gate = `document.querySelector('dialog[open][role="alertdialog"]')`;
+  if (!(await waitFor(wc, 'the delete disclaimer', gate, fail))) return;
+  const iconLoaded = `(() => { const i = ${gate}?.querySelector('img'); return Boolean(i && i.complete && i.naturalWidth > 0); })()`;
+  if (!(await waitFor(wc, 'the disclaimer gate icon to load', iconLoaded, fail))) return;
+  const state = (await wc.executeJavaScript(`(() => {
+    const gate = ${gate};
+    const go = [...gate.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(GATE_CONTINUE)});
+    return {
+      text: gate.textContent.includes(${JSON.stringify(DELETE_DISCLAIMER)}),
+      focused: document.activeElement === gate.querySelector('input[type="checkbox"]'),
+      blocked: go?.disabled === true,
+      shell: document.querySelector('nav[aria-label="Sections"]') !== null,
+    };
+  })()`)) as { text: boolean; focused: boolean; blocked: boolean; shell: boolean };
+  if (!state.text) fail('the disclaimer gate does not show the disclaimer text');
+  if (!state.focused) fail('focus does not start on the disclaimer gate checkbox');
+  if (!state.blocked) fail('the gate button is enabled before the disclaimer box is ticked');
+  if (state.shell) fail('the app shell is mounted behind the unaccepted disclaimer');
   log(
-    `settings:set firstRunCompleted=${completed} (${saved.startsWith('{"ok":true') ? 'ok' : saved})`,
+    'disclaimer gate: shown alone, icon loaded, text exact, focus on the checkbox, button blocked',
   );
-  const reloaded = new Promise<void>((resolve) => wc.once('did-finish-load', () => resolve()));
-  wc.reload();
-  await reloaded;
+
+  await wc.executeJavaScript(`${gate}.querySelector('input[type="checkbox"]').click()`);
+  await wc.executeJavaScript(clickButton(GATE_CONTINUE, gate));
+  if (!(await waitFor(wc, 'the first-run wizard after accepting', WIZARD_SHOWN, fail))) return;
+  await reloadPage(wc);
+  if (!(await waitFor(wc, 'the wizard again after a reload', WIZARD_SHOWN, fail))) return;
+  log('disclaimer gate: accepting saved it (the wizard follows and a reload skips the gate)');
 }
 
 /** Every table region on the current screen must fit its column: no sideways scrolling. */
@@ -183,11 +238,13 @@ async function probeFixture(
   const merged = worktreePathSpan(root, 'wt-merged');
   mkdirSync(fixture.screenshotDir, { recursive: true });
 
+  // The delete disclaimer comes first; the seeds below then mark it accepted for the rest of the run.
+  await checkDisclaimerGate(wc, fail);
+
   // The first-run wizard shows while firstRunCompleted is false (a fresh userData). Capture it, then
   // mark it finished so the screens below are reachable; the wizard itself never starts a scan.
   await setFirstRunCompleted(wc, false);
-  const wizard = `[...document.querySelectorAll('h1, h2')].some((h) => h.textContent === 'Welcome to cdiskutil')`;
-  if (await waitFor(wc, 'the first-run wizard', wizard, fail)) {
+  if (await waitFor(wc, 'the first-run wizard', WIZARD_SHOWN, fail)) {
     await shoot(wc, fixture.screenshotDir, 'first-run.png', fail);
   }
   await setFirstRunCompleted(wc, true);

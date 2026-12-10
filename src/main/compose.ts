@@ -6,7 +6,7 @@
 import { realpathSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
-import type { BaseWindow, Dialog, Shell } from 'electron';
+import type { App, BaseWindow, Dialog, Shell } from 'electron';
 import {
   ScannerEventSchema,
   ScannerResponseSchema,
@@ -62,8 +62,8 @@ export interface ComposeOptions {
   userDataDir: string;
   homeDir: string;
   gateway: Pick<IpcGateway, 'registerHandler' | 'emit'>;
-  /** Electron's `app`: the quit guard listens for before-quit on it. */
-  app: QuitGuardApp;
+  /** Electron's `app`: the quit guard listens for before-quit on it; system:quit calls quit(). */
+  app: QuitGuardApp & Pick<App, 'quit'>;
   dialog: Pick<Dialog, 'showOpenDialog'>;
   shell: Pick<Shell, 'openExternal'>;
   getWindow: () => BaseWindow | null;
@@ -251,6 +251,7 @@ export function compose(options: ComposeOptions): Composition {
     shell: options.shell,
     getWindow: options.getWindow,
     tools,
+    app: options.app,
   });
 
   const ready = prepareEmptyCwd(options.userDataDir).then(

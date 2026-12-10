@@ -170,6 +170,8 @@ export const IPC_INVOKE = {
     result: z.strictObject({ opened: z.boolean() }),
   },
   'system:openPrivacySettings': { args: None, result: z.strictObject({ opened: z.boolean() }) },
+  /** Asks the app to quit (the before-quit guard still applies). Used by the launch disclaimer. */
+  'system:quit': { args: None, result: z.strictObject({ requested: z.literal(true) }) },
 } as const satisfies Record<string, { args: z.ZodType; result: z.ZodType }>;
 
 /** Event channels: main -> renderer push. */

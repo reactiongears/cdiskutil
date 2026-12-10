@@ -1,8 +1,9 @@
-// dialog:pickDirectory, shell:openExternal, system:openPrivacySettings and tools:status.
-// The two outward-facing channels delegate to external-links.ts, which owns the allowlist.
+// dialog:pickDirectory, shell:openExternal, system:openPrivacySettings, system:quit and
+// tools:status. The two outward-facing channels delegate to external-links.ts, which owns the
+// allowlist.
 // Registered by the composition root (CDU032a).
 import path from 'node:path';
-import type { BaseWindow, Dialog, Shell } from 'electron';
+import type { App, BaseWindow, Dialog, Shell } from 'electron';
 import type { ToolsStatus } from '@shared/contracts';
 import { openExternal, openPrivacySettings } from '../external-links';
 import type { IpcGateway } from './gateway';
@@ -13,6 +14,8 @@ export interface AppHandlerDeps {
   /** The window the folder dialog attaches to; null shows it unattached. */
   getWindow: () => BaseWindow | null;
   tools: { status(): Promise<ToolsStatus> };
+  /** Electron's `app`. quit() goes through before-quit, so the cleanup quit guard still applies. */
+  app: Pick<App, 'quit'>;
 }
 
 export function registerAppHandlers(
@@ -44,6 +47,11 @@ export function registerAppHandlers(
     } catch {
       return { opened: false };
     }
+  });
+
+  gateway.registerHandler('system:quit', () => {
+    deps.app.quit();
+    return { requested: true as const };
   });
 
   gateway.registerHandler('tools:status', () => deps.tools.status());

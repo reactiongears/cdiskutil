@@ -319,6 +319,7 @@ describe('preload bridge', () => {
     dialogPickDirectory: true,
     shellOpenExternal: true,
     systemOpenPrivacySettings: true,
+    systemQuit: true,
     onScanProgress: true,
     onScanResult: true,
     onCleanupProgress: true,

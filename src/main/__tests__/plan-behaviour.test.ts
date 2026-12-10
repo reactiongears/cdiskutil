@@ -105,6 +105,7 @@ async function makeMainHarness(): Promise<PlanBehaviourHarness> {
     app: {
       on: (_event, listener) => void quitListeners.push(listener),
       removeListener: () => undefined,
+      quit: () => undefined,
     },
     dialog: { showOpenDialog: vi.fn() } as never,
     shell: { openExternal: vi.fn() } as never,

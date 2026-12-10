@@ -1,0 +1,289 @@
+/*
+ * The gate is a native <dialog> opened with showModal(); the UA top layer and ::backdrop do the
+ * rest. It replaces the app rather than sitting over it, so the backdrop dims (and blurs) the bare
+ * page. The body scrolls on a short window; the footer with the buttons stays put.
+ */
+.dialog {
+  box-sizing: border-box;
+  flex-direction: column;
+  width: 520px;
+  max-width: 92vw;
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font: inherit;
+  background: var(--color-panel);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 16px;
+  box-shadow:
+    0 28px 80px rgb(0 0 0 / 55%),
+    0 6px 20px rgb(0 0 0 / 35%);
+}
+
+/* display:flex only once open, so a dialog that is not yet shown stays hidden. */
+.dialog[open] {
+  display: flex;
+}
+
+.dialog::backdrop {
+  background: rgb(8 9 12 / 72%);
+  backdrop-filter: blur(8px);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  padding: 32px 32px 24px;
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  text-align: center;
+}
+
+/* The vector mark (a transparent block "C", no tile) with a very soft orange glow. */
+.icon {
+  width: 88px;
+  height: auto;
+  margin-bottom: 8px;
+  filter: drop-shadow(0 4px 14px color-mix(in srgb, var(--color-accent) 18%, transparent));
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.subtitle {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The warning itself: amber (the app's warn tokens) with an accent bar down the left edge. */
+.callout {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px 14px 14px;
+  background: var(--color-warn-bg);
+  border: 1px solid var(--color-warn-border);
+  border-left: 4px solid var(--color-warn);
+  border-radius: var(--radius-md);
+}
+
+.calloutIcon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--color-warn);
+}
+
+.calloutBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.calloutLead {
+  margin: 0;
+  color: var(--color-warn);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.calloutText {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.safety {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.safetyTitle {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.safetyList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.safetyItem {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--color-text-soft);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.checkBadge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-radius: 50%;
+}
+
+/* The whole row is the label: a click anywhere on it ticks the box. */
+.ack {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px 16px;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.4;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+
+.ackChecked {
+  border-color: var(--color-accent);
+}
+
+.checkbox {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+.footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 32px 20px;
+  border-top: 1px solid var(--color-border);
+}
+
+.quit,
+.primary {
+  min-height: 44px;
+  padding: 10px 20px;
+  font: inherit;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+/* Ghost: no fill or border until it is hovered. */
+.quit {
+  color: var(--color-text-soft);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.quit:hover {
+  color: var(--color-text);
+  background: var(--color-raised);
+}
+
+.primary {
+  color: var(--color-accent-ink);
+  background: var(--color-accent);
+  border: 1px solid var(--color-accent);
+}
+
+.primary:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+/* Muted, not just faded: it must read as unavailable until the box is ticked. */
+.primary:disabled {
+  color: var(--color-muted);
+  background: var(--color-raised);
+  border-color: var(--color-border-strong);
+  cursor: not-allowed;
+}
+
+.dialog button:focus-visible,
+.dialog input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@keyframes gate-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gate-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* A subtle fade and scale in on open; none at all under prefers-reduced-motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: gate-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .dialog[open]::backdrop {
+    animation: gate-fade 180ms ease-out;
+  }
+
+  .ack {
+    transition: border-color 120ms ease;
+  }
+}
