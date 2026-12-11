@@ -31,6 +31,9 @@ export type OperationInProgress = z.infer<typeof OperationInProgressSchema>;
 export const LastTouchedSourceSchema = z.enum(['head_commit', 'index_mtime', 'mtime']);
 export type LastTouchedSource = z.infer<typeof LastTouchedSourceSchema>;
 
+/** Most folders kept in a worktree's size breakdown. */
+export const BREAKDOWN_MAX_ENTRIES = 400;
+
 export const BreakdownEntrySchema = z.strictObject({
   /** Path relative to the worktree root. */
   path: z.string().max(4096),
@@ -60,7 +63,7 @@ export const WorktreeItemSchema = z.strictObject({
   lastTouchedSource: LastTouchedSourceSchema,
   /** null while the size walk has not finished or was cancelled. */
   sizeBytes: ByteCount.nullable(),
-  breakdown: z.array(BreakdownEntrySchema).max(20),
+  breakdown: z.array(BreakdownEntrySchema).max(BREAKDOWN_MAX_ENTRIES),
   buildDirs: z.array(BuildDirEntrySchema),
   safety: SafetyEvaluationSchema,
   /** Commits ahead of the configured upstream; null when there is no upstream. Display only. */

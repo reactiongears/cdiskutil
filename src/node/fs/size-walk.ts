@@ -7,11 +7,17 @@ import type { BigIntStats } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { BUILD_DIR_NAMES } from '../../shared/contracts/policy';
-import type { BreakdownEntry, BuildDirEntry } from '../../shared/contracts/scan';
+import {
+  BREAKDOWN_MAX_ENTRIES,
+  type BreakdownEntry,
+  type BuildDirEntry,
+} from '../../shared/contracts/scan';
 import { fsLimiter, type FsLimiter } from './fs-limiter';
 
-export const BREAKDOWN_MAX_ENTRIES = 20;
-export const BREAKDOWN_MAX_DEPTH = 3;
+export { BREAKDOWN_MAX_ENTRIES };
+export const BREAKDOWN_MAX_DEPTH = 8;
+/** Folders below this fraction of the worktree total are dropped (depth-1 folders are kept). */
+export const BREAKDOWN_MIN_FRACTION = 0.001;
 export const DEFAULT_PROGRESS_INTERVAL_MS = 100;
 
 /** The two fs calls the walk makes; injectable so tests can simulate EPERM. */
@@ -47,7 +53,9 @@ export interface SizeWalkOptions {
 export interface SizeWalkResult {
   /** Allocated bytes under the root, hardlinks counted once. */
   totalBytes: number;
-  /** Largest folders at depth <= 3 (root-relative), at most 20, biggest first. */
+  /** Largest folders at depth <= 8 (root-relative), at most 400, biggest first.
+   * Folders under 0.1% of the total are dropped except at depth 1; an ancestor always
+   * precedes its descendants, so the list is ancestor-closed. */
   breakdown: BreakdownEntry[];
   /** Allowlisted build dirs at the listed roots, with their allocated bytes. */
   buildDirs: BuildDirEntry[];
@@ -202,7 +210,13 @@ export async function sizeWalk(root: string, opts: SizeWalkOptions = {}): Promis
 
   const breakdown: BreakdownEntry[] = [...folders.entries()]
     .map(([p, acc]) => ({ path: p, sizeBytes: acc.bytes }))
-    .sort((a, b) => b.sizeBytes - a.sizeBytes || a.path.localeCompare(b.path))
+    .filter((e) => !e.path.includes('/') || e.sizeBytes >= totalAcc.bytes * BREAKDOWN_MIN_FRACTION)
+    .sort(
+      (a, b) =>
+        b.sizeBytes - a.sizeBytes ||
+        a.path.length - b.path.length ||
+        (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+    )
     .slice(0, BREAKDOWN_MAX_ENTRIES);
 
   const buildDirs: BuildDirEntry[] = [...builds.entries()]

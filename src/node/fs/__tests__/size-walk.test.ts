@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FsLimiter, fsLimiter } from '../fs-limiter';
-import { sizeWalk } from '../size-walk';
+import { BREAKDOWN_MAX_ENTRIES, sizeWalk } from '../size-walk';
 
 let base: string;
 let counter = 0;
@@ -122,22 +122,52 @@ describe('sizeWalk totals', () => {
 });
 
 describe('sizeWalk breakdown and build dirs', () => {
-  it('caps the breakdown at 20 entries and depth 3, biggest first', async () => {
+  it('keeps folders up to depth 8, biggest first', async () => {
     const root = await newDir('breakdown');
     for (let i = 0; i < 30; i += 1) {
       await put(path.join(root, `d${String(i).padStart(2, '0')}`, 'f.bin'), 5_000 + i * 1_000);
     }
-    await put(path.join(root, 'deep', 'l2', 'l3', 'l4', 'l5', 'x.bin'), 3_000_000);
+    await put(
+      path.join(root, 'deep', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8', 'l9', 'x.bin'),
+      3_000_000,
+    );
     const res = await sizeWalk(root);
-    expect(res.breakdown).toHaveLength(20);
+    const paths = res.breakdown.map((b) => b.path);
     const sizes = res.breakdown.map((b) => b.sizeBytes);
     expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
     for (const entry of res.breakdown) {
-      expect(entry.path.split('/').length).toBeLessThanOrEqual(3);
+      expect(entry.path.split('/').length).toBeLessThanOrEqual(8);
     }
-    expect(res.breakdown[0]?.path).toBe('deep');
-    expect(res.breakdown.map((b) => b.path)).toContain('deep/l2/l3');
-    expect(res.breakdown.map((b) => b.path)).not.toContain('deep/l2/l3/l4');
+    expect(paths[0]).toBe('deep');
+    expect(paths).toContain('deep/l2/l3/l4/l5/l6');
+    expect(paths).toContain('deep/l2/l3/l4/l5/l6/l7/l8');
+    expect(paths).not.toContain('deep/l2/l3/l4/l5/l6/l7/l8/l9');
+  });
+
+  it('drops tiny nested folders but keeps tiny depth-1 folders', async () => {
+    const root = await newDir('minfrac');
+    await put(path.join(root, 'big', 'big.bin'), 5_000_000);
+    await put(path.join(root, 'big', 'tiny', 't.bin'), 10);
+    await put(path.join(root, 'small', 's.bin'), 10);
+    const paths = (await sizeWalk(root)).breakdown.map((b) => b.path);
+    expect(paths).toContain('big');
+    expect(paths).toContain('small');
+    expect(paths).not.toContain('big/tiny');
+  });
+
+  it('caps at 400 entries and keeps every parent of a returned entry', async () => {
+    const root = await newDir('cap');
+    // Equal-size chains: each parent ties with its only child.
+    for (let i = 0; i < 250; i += 1) {
+      await put(path.join(root, `a${i}`, `b${i}`, 'f.bin'), 4_096);
+    }
+    const res = await sizeWalk(root);
+    expect(res.breakdown).toHaveLength(BREAKDOWN_MAX_ENTRIES);
+    const paths = new Set(res.breakdown.map((b) => b.path));
+    for (const p of paths) {
+      const parent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+      if (parent !== '') expect(paths.has(parent)).toBe(true);
+    }
   });
 
   it('reports build dirs at the root and at workspace package roots only', async () => {
