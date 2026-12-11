@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AppErrorSchema } from '../errors';
 import { ItemIdSchema } from '../ids';
 import {
+  BREAKDOWN_MAX_ENTRIES,
   BreakdownEntrySchema,
   BuildDirEntrySchema,
   ScanProgressSchema,
@@ -20,7 +21,7 @@ export const ScanSkipEntrySchema = z.strictObject({
   itemId: ItemIdSchema,
   fingerprint: z.string().min(1).max(128),
   sizeBytes: z.number().int().nonnegative(),
-  breakdown: z.array(BreakdownEntrySchema).max(20),
+  breakdown: z.array(BreakdownEntrySchema).max(BREAKDOWN_MAX_ENTRIES),
   buildDirs: z.array(BuildDirEntrySchema).max(1000),
 });
 export type ScanSkipEntry = z.infer<typeof ScanSkipEntrySchema>;

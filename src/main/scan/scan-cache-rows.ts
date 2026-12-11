@@ -4,6 +4,7 @@
 // so a row written by another version or damaged on disk reads as a miss instead of a bad item.
 import { z } from 'zod';
 import {
+  BREAKDOWN_MAX_ENTRIES,
   BreakdownEntrySchema,
   BuildDirEntrySchema,
   DockerItemKindSchema,
@@ -33,7 +34,7 @@ const WorktreeEnvelopeSchema = z.strictObject({
 });
 
 const BreakdownEnvelopeSchema = z.strictObject({
-  breakdown: z.array(BreakdownEntrySchema).max(20),
+  breakdown: z.array(BreakdownEntrySchema).max(BREAKDOWN_MAX_ENTRIES),
   buildDirs: z.array(BuildDirEntrySchema).max(1000),
 });
 
