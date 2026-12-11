@@ -93,9 +93,7 @@ describe('freshness', () => {
       remainingText: 'fresh for 21 h',
       expired: false,
     });
-    expect(`${result.ageText} · ${result.remainingText}`).toBe(
-      'Scanned 3 h ago · fresh for 21 h',
-    );
+    expect(`${result.ageText} · ${result.remainingText}`).toBe('Scanned 3 h ago · fresh for 21 h');
   });
 
   it('reports expired at exactly the TTL', () => {
@@ -161,7 +159,14 @@ describe('middleEllipsis', () => {
   });
 
   it('never exceeds max across many paths and limits', () => {
-    const paths = [deep, 'a/b', '/x', 'one/two/three/four/five', 'a-very-long-name-without-slashes.txt', '//double//slash//'];
+    const paths = [
+      deep,
+      'a/b',
+      '/x',
+      'one/two/three/four/five',
+      'a-very-long-name-without-slashes.txt',
+      '//double//slash//',
+    ];
     for (const path of paths) {
       for (let max = 1; max <= path.length + 2; max += 1) {
         expect(middleEllipsis(path, max).length).toBeLessThanOrEqual(max);

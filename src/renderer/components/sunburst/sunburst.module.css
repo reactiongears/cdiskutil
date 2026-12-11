@@ -26,39 +26,9 @@
   overflow: hidden;
 }
 
-/* Crossfade (opacity only). Disabled under reduced motion, see the media query below. */
-.fadeIn {
-  animation: fade-in 250ms ease-out both;
-}
-
-.fadeOut {
-  animation: fade-out 250ms ease-out both;
+/* The outgoing layer during a zoom: it is faded by the tween, never clickable. */
+.leaving {
   pointer-events: none;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes fade-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fadeIn,
-  .fadeOut {
-    animation: none;
-  }
 }
 
 .segment {
@@ -102,44 +72,6 @@
 .sheen {
   mix-blend-mode: soft-light;
   pointer-events: none;
-}
-
-.tooltip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2;
-  max-width: 280px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: #1d1e25;
-  color: #ffffff;
-  font-size: 12px;
-  line-height: 1.4;
-  pointer-events: none;
-  opacity: 0;
-}
-
-.tooltipVisible {
-  opacity: 1;
-}
-
-.tipPath {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.tipRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.tipGlyph {
-  font-weight: 700;
-  width: 1em;
-  text-align: center;
 }
 
 .zoomOut {

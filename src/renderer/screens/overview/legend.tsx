@@ -194,7 +194,7 @@ export function VerdictBadge({ verdict }: { verdict: Verdict }): ReactNode {
   );
 }
 
-function Swatch({ color, large }: { color: string | null; large?: boolean }): ReactNode {
+export function Swatch({ color, large }: { color: string | null; large?: boolean }): ReactNode {
   return (
     <svg
       className={cx(styles.swatch, large && styles.swatchLarge)}

@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import type { CleanupAction, ExecResult, ItemId, ScanResult } from '@shared/contracts';
 import { partialMeansGone } from './cleanup-outcome';
 
-// No hover state lives in any store: hover is a ref plus a CSS class (spec 3.6).
+// Hover itself is a ref plus a CSS class (spec 3.6). The only hover-derived store field is
+// `inspectId`, which the sunburst writes (never reads) so the details panel can follow it.
 
 /** 'main' is the Overview screen. */
 export type Route = 'welcome' | 'main' | 'worktrees' | 'docker' | 'queue' | 'settings';
@@ -36,13 +37,21 @@ export interface UiState {
   route: Route;
   selectedNodeId: string | null;
   zoomRootId: string | null;
+  /**
+   * The focus the current zoom was entered from. A "<parent>/~small" focus merges slivers at
+   * the scale it was displayed at, so the layout needs it.
+   */
+  zoomContextId: string | null;
+  /** The segment the pointer or keyboard focus is on (null: none). Written by the sunburst. */
+  inspectId: string | null;
   selection: Record<TableId, ReadonlySet<ItemId>>;
   cleanupQueue: ReadonlyMap<ItemId, QueueEntry>;
   sheet: SheetState | null;
   notices: readonly Notice[];
   setRoute: (route: Route) => void;
   setSelectedNodeId: (id: string | null) => void;
-  setZoomRootId: (id: string | null) => void;
+  setZoomRootId: (id: string | null, contextId?: string | null) => void;
+  setInspectId: (id: string | null) => void;
   setSelection: (table: TableId, ids: Iterable<ItemId>) => void;
   toggleSelected: (table: TableId, id: ItemId) => void;
   clearSelection: (table?: TableId) => void;
@@ -88,6 +97,8 @@ export const useUiStore = create<UiState>()((set) => ({
   route: 'main',
   selectedNodeId: null,
   zoomRootId: null,
+  zoomContextId: null,
+  inspectId: null,
   selection: { worktrees: new Set(), docker: new Set() },
   cleanupQueue: new Map(),
   sheet: null,
@@ -98,8 +109,11 @@ export const useUiStore = create<UiState>()((set) => ({
   setSelectedNodeId: (selectedNodeId) => {
     set({ selectedNodeId });
   },
-  setZoomRootId: (zoomRootId) => {
-    set({ zoomRootId });
+  setZoomRootId: (zoomRootId, contextId = null) => {
+    set({ zoomRootId, zoomContextId: contextId, inspectId: null });
+  },
+  setInspectId: (inspectId) => {
+    set({ inspectId });
   },
   setSelection: (table, ids) => {
     set((state) => ({ selection: { ...state.selection, [table]: new Set(ids) } }));

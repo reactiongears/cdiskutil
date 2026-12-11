@@ -19,6 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('neighbourId', () => {
@@ -138,7 +139,9 @@ describe('Sunburst keyboard focus', () => {
   });
 
   it('Enter zooms, focus lands in the new layer and the old layer is inert until it unmounts', () => {
-    vi.useFakeTimers();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
     const { container } = render(<Sunburst />);
     const first = segment(topSvg(container), 1);
     const targetId = id(first);
@@ -159,7 +162,11 @@ describe('Sunburst keyboard focus', () => {
     expect(active?.getAttribute('data-depth')).toBe('0');
 
     act(() => {
-      vi.advanceTimersByTime(250);
+      let at = 0;
+      while (frames.length > 0 && at < 100) {
+        at += 1;
+        frames.shift()?.(at * 100);
+      }
     });
     expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(1);
     expect(id(document.activeElement)).toBe(targetId);
@@ -189,8 +196,8 @@ describe('Sunburst keyboard focus', () => {
   });
 });
 
-describe('Sunburst focus tooltip and ring', () => {
-  it('focusing a segment shows its tooltip and draws the focus ring on it', () => {
+describe('Sunburst focus ring and inspection', () => {
+  it('focusing a segment inspects it and draws the focus ring on it', () => {
     const { container } = render(<Sunburst />);
     const svg = topSvg(container);
     const item = useScanStore.getState().result?.worktrees[0];
@@ -202,10 +209,7 @@ describe('Sunburst focus tooltip and ring', () => {
       el.focus();
     });
 
-    const tip = screen.getByRole('tooltip');
-    expect(tip).toHaveTextContent(item.safety.verdict);
-    expect(tip.textContent).toMatch(/\d/);
-    expect(tip.className).toMatch(/tooltipVisible/);
+    expect(useUiStore.getState().inspectId).toBe(item.itemId);
     const rings = [...svg.querySelectorAll('[data-focus-ring]')];
     expect(rings).toHaveLength(2);
     for (const ring of rings) expect(ring.getAttribute('d')).toBe(el.getAttribute('d'));
@@ -213,7 +217,7 @@ describe('Sunburst focus tooltip and ring', () => {
     act(() => {
       el.blur();
     });
-    expect(tip.className).not.toMatch(/tooltipVisible/);
+    expect(useUiStore.getState().inspectId).toBeNull();
     for (const ring of rings) expect(ring.hasAttribute('d')).toBe(false);
   });
 

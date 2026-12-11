@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -14,26 +15,21 @@ import type { SafetyEvaluation, ScanResult } from '@shared/contracts';
 import { formatBytes } from '@lib/format/format';
 import { buildHierarchy, ROOT_ID, type HierarchyNode } from '@lib/sunburst/build-hierarchy';
 import { INNER_RADIUS, VIEWBOX_RADIUS } from '@lib/sunburst/color';
-import { layoutSunburst, SMALL_NAME, SMALL_SUFFIX, type Arc } from '@lib/sunburst/layout-sunburst';
+import { layoutSunburst, SMALL_SUFFIX, type Arc } from '@lib/sunburst/layout-sunburst';
 import { useScanStore } from '../../state/scan-store';
 import { useUiStore } from '../../state/ui-store';
 import { cx } from '../cx';
 import { SunburstShading } from './sunburst-shading';
-import { SunburstTooltip, tooltipModel, writeTooltip } from './sunburst-tooltip';
 import styles from './sunburst.module.css';
 import { ensureTabStop, focusSegment, SEGMENT_SELECTOR, useRovingFocus } from './use-roving-focus';
+import { planZoom, startZoomTween } from './zoom-tween';
 
-/** Crossfade length between two layouts (opacity only). */
-const CROSSFADE_MS = 250;
-const TOOLTIP_OFFSET_PX = 14;
 const VIEW_SIZE = VIEWBOX_RADIUS * 2;
 /**
  * The viewBox is centred on the origin, so d3-shape arc paths (which are centred on 0,0), the
  * shading overlays and the centre label all share one coordinate system.
  */
 const VIEW_BOX = `${-VIEWBOX_RADIUS} ${-VIEWBOX_RADIUS} ${VIEW_SIZE} ${VIEW_SIZE}`;
-/** Guard for the ancestor walk; the hierarchy is only a few levels deep. */
-const MAX_PATH_DEPTH = 32;
 const ZOOM_OUT_KEYS: ReadonlySet<string> = new Set(['Escape', 'Backspace']);
 const NO_ARCS: readonly Arc[] = [];
 
@@ -59,7 +55,7 @@ interface View {
   label: string;
 }
 
-type Motion = 'shown' | 'enter' | 'leave';
+type Motion = 'shown' | 'leave';
 
 function indexNodes(root: HierarchyNode): Map<string, NodeInfo> {
   const out = new Map<string, NodeInfo>();
@@ -84,22 +80,9 @@ function infoOf(model: Model, id: string): NodeInfo | undefined {
   const known = model.nodes.get(id);
   if (known !== undefined) return known;
   if (id.endsWith(SMALL_SUFFIX)) {
-    return { name: SMALL_NAME, parentId: id.slice(0, -SMALL_SUFFIX.length) };
+    return { name: id, parentId: id.slice(0, -SMALL_SUFFIX.length) };
   }
   return undefined;
-}
-
-/** Human path from the root down to the node, e.g. "Disk usage / Worktrees / repo / branch". */
-function pathOf(model: Model, id: string, fallback: string): string {
-  const names: string[] = [];
-  let cursor: string | null = id;
-  while (cursor !== null && names.length < MAX_PATH_DEPTH) {
-    const info = infoOf(model, cursor);
-    if (info === undefined) break;
-    names.unshift(info.name);
-    cursor = info.parentId;
-  }
-  return names.length > 0 ? names.join(' / ') : fallback;
 }
 
 /** Accessible name of a segment: its name, size and (for a scanned item) its verdict. */
@@ -181,23 +164,29 @@ function prefersReducedMotion(): boolean {
 interface Layer {
   id: number;
   view: View;
-  /** True while a zoom crossfade is running for this layer. */
-  fading: boolean;
+  /** True while the zoom animation into this layer runs. */
+  animating: boolean;
+}
+
+interface Layers {
+  layers: Layer[];
+  /** Ends a zoom animation: drops every layer older than `id`. */
+  finish: (id: number) => void;
 }
 
 /**
- * At most two layers are mounted. A zoom (focus change) adds a fading-in layer and the previous
- * top layer fades out; it unmounts CROSSFADE_MS later. An interrupted zoom drops the older
- * layer at once. A layout with the same focus (streaming partial results) replaces the top
- * layer in place without a transition.
+ * At most two layers are mounted. A zoom (focus change) adds an animating layer on top of the
+ * previous top layer; the animation (see zoom-tween.ts) ends with `finish`, which unmounts the
+ * old one. An interrupted zoom drops the older layer at once. A layout with the same focus
+ * (streaming partial results) replaces the top layer in place without an animation. Under
+ * reduced motion a zoom just swaps the layer.
  */
-function useLayers(view: View | null): Layer[] {
+function useLayers(view: View | null): Layers {
   const [layers, setLayers] = useState<Layer[]>(() =>
-    view === null ? [] : [{ id: 0, view, fading: false }],
+    view === null ? [] : [{ id: 0, view, animating: false }],
   );
   const shown = useRef<View | null>(view);
   const seq = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const previous = shown.current;
@@ -213,7 +202,7 @@ function useLayers(view: View | null): Layer[] {
       setLayers((prev) => {
         const top = prev[prev.length - 1];
         return top === undefined
-          ? [{ id: seq.current, view, fading: false }]
+          ? [{ id: seq.current, view, animating: false }]
           : [...prev.slice(0, -1), { ...top, view }];
       });
       return;
@@ -222,30 +211,18 @@ function useLayers(view: View | null): Layer[] {
     seq.current += 1;
     const id = seq.current;
     const reduce = prefersReducedMotion();
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-
     setLayers((prev) => {
       const top = prev[prev.length - 1];
       const keep = reduce || top === undefined ? [] : [top];
-      return [...keep, { id, view, fading: !reduce }];
+      return [...keep, { id, view, animating: !reduce }];
     });
-
-    if (!reduce) {
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        setLayers((prev) => prev.filter((layer) => layer.id >= id));
-      }, CROSSFADE_MS);
-    }
   }, [view]);
 
-  useEffect(() => {
-    return () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    };
+  const finish = useCallback((id: number) => {
+    setLayers((prev) => prev.filter((layer) => layer.id >= id));
   }, []);
 
-  return layers;
+  return { layers, finish };
 }
 
 /** Segment paths. Memoised on the arcs, and hover never reaches it (hover is a class, not state). */
@@ -291,15 +268,12 @@ function SunburstLayer({
   onPointerLeave,
   onClick,
 }: LayerProps): ReactNode {
-  // The wrapper carries the crossfade classes and `inert` (an SVG element cannot be inert); the
-  // outgoing layer is inert, so it takes no focus or pointer input until it unmounts.
+  // The wrapper carries `inert` (an SVG element cannot be inert) and, while a zoom animation
+  // runs, its opacity; the outgoing layer is inert, so it takes no focus or pointer input until
+  // it unmounts.
   return (
     <div
-      className={cx(
-        styles.layer,
-        motion === 'enter' && styles.fadeIn,
-        motion === 'leave' && styles.fadeOut,
-      )}
+      className={cx(styles.layer, motion === 'leave' && styles.leaving)}
       inert={motion === 'leave'}
     >
       <svg
@@ -337,58 +311,53 @@ function SunburstLayer({
 }
 
 /**
- * Disk usage sunburst. Reads the scan result and uiStore.zoomRootId. Clicking a segment zooms
- * into it; the centre or the innermost ring zooms out; Escape, Backspace and the "Zoom out"
- * button also zoom out. The segments are buttons with a roving tabindex (see useRovingFocus):
- * one tab stop, arrows move around the rings, Enter zooms and focus follows into the new layer.
- * Key handling is scoped to this container.
+ * Disk usage sunburst. Reads the scan result and uiStore.zoomRootId. Clicking a segment that has
+ * something inside zooms into it (a leaf does nothing); the centre or the innermost ring zooms
+ * out; Escape, Backspace and the "Zoom out" button also zoom out. The segments are buttons with
+ * a roving tabindex (see useRovingFocus): one tab stop, arrows move around the rings, Enter
+ * zooms and focus follows into the new layer. Key handling is scoped to this container.
+ * The chart only writes uiStore.inspectId (the segment under the pointer or focus) for the
+ * details panel; it never reads it, so hovering does not re-render the chart.
  */
 export function Sunburst(): ReactNode {
   const result = useScanStore((state) => state.result);
   const zoomRootId = useUiStore((state) => state.zoomRootId);
-  const setZoomRootId = useUiStore((state) => state.setZoomRootId);
-
   // The focus the current layout was displayed in; a "<parent>/~small" node merges against it.
-  const [context, setContext] = useState<string | null>(null);
+  const context = useUiStore((state) => state.zoomContextId);
+  const setZoomRootId = useUiStore((state) => state.setZoomRootId);
+  const setInspectId = useUiStore((state) => state.setInspectId);
+
   const laidOut = useLaidOutResult(result);
   const model = useMemo(() => (laidOut === null ? null : buildModel(laidOut)), [laidOut]);
   const focusId = zoomRootId ?? ROOT_ID;
   const view = useMemo(() => makeView(model, focusId, context), [model, focusId, context]);
-  const layers = useLayers(view);
+  const { layers, finish } = useLayers(view);
   const topView = layers[layers.length - 1]?.view ?? null;
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const tipRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const hoveredRef = useRef<Element | null>(null);
+  /** What was last written to uiStore.inspectId, so only a change is written. */
+  const inspectRef = useRef<string | null>(null);
   /** The segment that should take focus once the layer for the new zoom focus has mounted. */
   const pendingFocus = useRef<string | null>(null);
   /** The last input was a key press: only then does a zoom move focus into the new layer. */
   const keyboardRef = useRef(false);
+  const layersRef = useRef(layers);
+  const tweenRef = useRef<{ id: number; cancel: () => void } | null>(null);
+
+  const inspect = useCallback(
+    (id: string | null) => {
+      if (inspectRef.current === id) return;
+      inspectRef.current = id;
+      setInspectId(id);
+    },
+    [setInspectId],
+  );
 
   const hideHover = useCallback(() => {
     hoveredRef.current?.classList.remove(styles.hovered ?? '');
     hoveredRef.current = null;
-    tipRef.current?.classList.remove(styles.tooltipVisible ?? '');
-  }, []);
-
-  /** Writes the tooltip for a segment element and shows it; returns the tooltip, or null. */
-  const fillTip = useCallback(
-    (el: Element): HTMLDivElement | null => {
-      const tip = tipRef.current;
-      const arc = view?.byId.get(el.getAttribute('data-arc-id') ?? '');
-      if (tip === null || model === null || arc === undefined) return null;
-      const safety = arc.itemId === undefined ? undefined : model.safety.get(arc.itemId);
-      writeTooltip(tip, tooltipModel(pathOf(model, arc.id, arc.name), arc.sizeBytes, safety));
-      tip.classList.add(styles.tooltipVisible ?? '');
-      return tip;
-    },
-    [model, view],
-  );
-
-  const placeTip = useCallback((tip: HTMLElement, clientX: number, clientY: number) => {
-    const box = rootRef.current?.getBoundingClientRect();
-    tip.style.setProperty('left', `${clientX - (box?.left ?? 0) + TOOLTIP_OFFSET_PX}px`);
-    tip.style.setProperty('top', `${clientY - (box?.top ?? 0) + TOOLTIP_OFFSET_PX}px`);
   }, []);
 
   const clearRing = useCallback(() => {
@@ -397,7 +366,7 @@ export function Sunburst(): ReactNode {
     }
   }, []);
 
-  /** Tooltip and focus ring for the segment that has focus (keyboard focus only for the ring). */
+  /** Focus ring (keyboard focus only) and details panel for the segment that has focus. */
   const showFocus = useCallback(
     (el: Element) => {
       clearRing();
@@ -406,12 +375,9 @@ export function Sunburst(): ReactNode {
           ring.setAttribute('d', el.getAttribute('d') ?? '');
         }
       }
-      const tip = fillTip(el);
-      if (tip === null) return;
-      const rect = el.getBoundingClientRect();
-      placeTip(tip, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      inspect(el.getAttribute('data-arc-id'));
     },
-    [clearRing, fillTip, placeTip],
+    [clearRing, inspect],
   );
 
   const onFocusSegment = useCallback(
@@ -421,10 +387,9 @@ export function Sunburst(): ReactNode {
         return;
       }
       clearRing();
-      if (hoveredRef.current === null)
-        tipRef.current?.classList.remove(styles.tooltipVisible ?? '');
+      if (hoveredRef.current === null) inspect(null);
     },
-    [clearRing, showFocus],
+    [clearRing, inspect, showFocus],
   );
 
   const zoomTo = useCallback(
@@ -438,8 +403,8 @@ export function Sunburst(): ReactNode {
         active.closest(SEGMENT_SELECTOR) !== null;
       pendingFocus.current = inChart ? landOn : null;
       hideHover();
-      setContext(focusId);
-      setZoomRootId(target === ROOT_ID ? null : target);
+      inspectRef.current = null;
+      setZoomRootId(target === ROOT_ID ? null : target, focusId);
     },
     [focusId, hideHover, setZoomRootId],
   );
@@ -449,10 +414,13 @@ export function Sunburst(): ReactNode {
     zoomTo(infoOf(model, focusId)?.parentId ?? ROOT_ID, focusId);
   }, [model, focusId, zoomTo]);
 
+  /** Zooms into a segment unless it is the focus itself (up a level) or a leaf (nothing). */
   const onActivate = useCallback(
     (id: string) => {
-      if (topView?.byId.get(id)?.depth === 0) zoomOut();
-      else zoomTo(id, id);
+      const arc = topView?.byId.get(id);
+      if (arc === undefined) return;
+      if (arc.depth === 0) zoomOut();
+      else if (arc.hasChildren) zoomTo(id, id);
     },
     [topView, zoomOut, zoomTo],
   );
@@ -462,6 +430,50 @@ export function Sunburst(): ReactNode {
     onFocusSegment,
     onActivate,
   });
+
+  useLayoutEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
+
+  // Start the zoom animation once the new layer is mounted, before it paints.
+  useLayoutEffect(() => {
+    const top = layers[layers.length - 1];
+    const previous = layers[layers.length - 2];
+    const svgs = stageRef.current?.querySelectorAll<SVGSVGElement>('svg[role="group"]');
+    const outgoingSvg = svgs?.[svgs.length - 2];
+    const incomingSvg = svgs?.[svgs.length - 1];
+    if (top === undefined || previous === undefined || !top.animating) return;
+    if (outgoingSvg === undefined || incomingSvg === undefined) return;
+    if (tweenRef.current?.id === top.id) return;
+    tweenRef.current?.cancel();
+    const id = top.id;
+    const cancel = startZoomTween({
+      plan: planZoom(previous.view, top.view),
+      outgoingSvg,
+      incomingSvg,
+      outgoingArcs: previous.view.arcs,
+      incomingArcs: top.view.arcs,
+      currentIncomingArcs: () =>
+        layersRef.current[layersRef.current.length - 1]?.view.arcs ?? NO_ARCS,
+      onDone: () => {
+        tweenRef.current = null;
+        finish(id);
+      },
+    });
+    tweenRef.current = {
+      id,
+      cancel: () => {
+        tweenRef.current = null;
+        cancel();
+      },
+    };
+  }, [layers, finish]);
+
+  useEffect(() => {
+    return () => {
+      tweenRef.current?.cancel();
+    };
+  }, []);
 
   // Once the layer for the new focus is mounted, move focus into it (the zoomed-to segment, or
   // the segment we came out of); the outgoing layer is inert. Also keeps one tab stop per layer.
@@ -480,31 +492,31 @@ export function Sunburst(): ReactNode {
   const onPointerMove = useCallback(
     (event: ReactPointerEvent<SVGSVGElement>) => {
       const target = event.target;
-      const tip = tipRef.current;
-      if (!(target instanceof Element) || tip === null) return;
+      if (!(target instanceof Element)) return;
       const el = target.closest('[data-arc-id]');
       if (el === null) {
         hideHover();
+        inspect(null);
         return;
       }
       if (el !== hoveredRef.current) {
         hideHover();
         hoveredRef.current = el;
         el.classList.add(styles.hovered ?? '');
-        fillTip(el);
+        inspect(el.getAttribute('data-arc-id'));
       }
-      placeTip(tip, event.clientX, event.clientY);
     },
-    [fillTip, hideHover, placeTip],
+    [hideHover, inspect],
   );
 
   const onPointerLeave = useCallback(() => {
     hideHover();
-    // A focused segment keeps its tooltip once the pointer has left.
+    inspect(null);
+    // A focused segment keeps the panel once the pointer has left.
     const active = document.activeElement;
     const segment = active instanceof Element ? active.closest(SEGMENT_SELECTOR) : null;
     if (segment !== null && rootRef.current?.contains(segment) === true) showFocus(segment);
-  }, [hideHover, showFocus]);
+  }, [hideHover, inspect, showFocus]);
 
   const onClick = useCallback(
     (event: ReactMouseEvent<SVGSVGElement>) => {
@@ -517,15 +529,9 @@ export function Sunburst(): ReactNode {
       }
       const el = target.closest('[data-arc-id]');
       if (el === null) return;
-      // The innermost ring is the focus itself: clicking it goes up a level.
-      if (el.getAttribute('data-depth') === '0') {
-        zoomOut();
-        return;
-      }
-      const id = el.getAttribute('data-arc-id') ?? ROOT_ID;
-      zoomTo(id, id);
+      onActivate(el.getAttribute('data-arc-id') ?? ROOT_ID);
     },
-    [zoomOut, zoomTo],
+    [onActivate, zoomOut],
   );
 
   const onKeyDown = useCallback(
@@ -554,23 +560,18 @@ export function Sunburst(): ReactNode {
       onBlur={onBlur}
     >
       {view === null ? <p className={styles.empty}>No disk usage to show yet.</p> : null}
-      <div className={styles.stage}>
-        {layers.map((layer, index) => {
-          const top = index === layers.length - 1;
-          const motion: Motion = !top ? 'leave' : layer.fading ? 'enter' : 'shown';
-          return (
-            <SunburstLayer
-              key={layer.id}
-              view={layer.view}
-              motion={motion}
-              onPointerMove={onPointerMove}
-              onPointerLeave={onPointerLeave}
-              onClick={onClick}
-            />
-          );
-        })}
+      <div ref={stageRef} className={styles.stage}>
+        {layers.map((layer, index) => (
+          <SunburstLayer
+            key={layer.id}
+            view={layer.view}
+            motion={index === layers.length - 1 ? 'shown' : 'leave'}
+            onPointerMove={onPointerMove}
+            onPointerLeave={onPointerLeave}
+            onClick={onClick}
+          />
+        ))}
       </div>
-      <SunburstTooltip ref={tipRef} />
       {focusId === ROOT_ID ? null : (
         <button type="button" className={styles.zoomOut} onClick={zoomOut}>
           Zoom out

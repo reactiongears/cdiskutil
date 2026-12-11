@@ -7,7 +7,8 @@ import { Sunburst } from '../../components/sunburst/sunburst';
 import { useScanStore } from '../../state/scan-store';
 import { useSettingsStore } from '../../state/settings-store';
 import layout from '../../styles/layout.module.css';
-import { Legend, buildLegend } from './legend';
+import { OverviewDetails } from './inspect-panel';
+import { buildLegend } from './legend';
 import {
   NeverScannedState,
   NoReposState,
@@ -81,7 +82,7 @@ function OverviewContent({ result }: { result: ScanResult }): ReactNode {
           <div className={styles.chart}>
             <Sunburst />
           </div>
-          <Legend model={legend} />
+          <OverviewDetails result={result} legend={legend} />
         </div>
       ) : (
         <div className={styles.listView}>

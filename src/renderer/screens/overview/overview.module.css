@@ -333,3 +333,60 @@
 .tileKeep .tileNote {
   color: #b39aab;
 }
+
+/* Inspect panel (hover details beside the chart) */
+.inspectRows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: min(420px, calc(100vh - 380px));
+  margin: 0;
+  padding: 0 0 0 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.inspectItem {
+  display: block;
+}
+
+.inspectRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--color-text-soft);
+  font: inherit;
+  text-align: left;
+}
+
+button.inspectRow {
+  cursor: pointer;
+}
+
+button.inspectRow:hover {
+  background: var(--color-raised);
+  color: var(--color-text);
+}
+
+button.inspectRow:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.inspectMutedRow,
+.inspectMuted {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.inspectMuted {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 6px;
+}

@@ -181,73 +181,186 @@ describe('Sunburst hover', () => {
     expect(onRender.mock.calls.length).toBe(before);
   });
 
-  it('the tooltip names the path, size and verdict label of the hovered item', () => {
+  it('hovering a segment writes its id to inspectId once, and leaving clears it', () => {
     const scan = buildFixtureScan();
     loadScan(scan);
     const { container } = render(<Sunburst />);
     const item = scan.worktrees[0];
-    expect(item).toBeDefined();
     const path = topSvg(container).querySelector<SVGPathElement>(
       `path[data-arc-id="${item!.itemId}"]`,
     );
     if (path === null) throw new Error('the first worktree is not drawn in the root layout');
+    const writes: (string | null)[] = [];
+    const unsubscribe = useUiStore.subscribe((state, prev) => {
+      if (state.inspectId !== prev.inspectId) writes.push(state.inspectId);
+    });
 
     fireEvent.pointerMove(path);
+    fireEvent.pointerMove(path);
+    expect(useUiStore.getState().inspectId).toBe(item!.itemId);
+    fireEvent.pointerLeave(topSvg(container));
+    expect(useUiStore.getState().inspectId).toBeNull();
+    unsubscribe();
 
-    const tip = screen.getByRole('tooltip');
-    expect(tip).toHaveTextContent(item!.safety.verdict);
-    expect(tip.textContent).toMatch(/\d/);
+    expect(writes).toEqual([item!.itemId, null]);
   });
 });
 
-describe('Sunburst crossfade', () => {
-  it('keeps two layers for 250 ms, then unmounts the old one', () => {
-    vi.useFakeTimers();
+/** Replaces requestAnimationFrame with a manual clock; `advance(ms)` runs the pending frame. */
+function stubFrames(): { advance: (ms: number) => void } {
+  let now = 0;
+  const pending = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    const id = nextId;
+    nextId += 1;
+    pending.set(id, cb);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    pending.delete(id);
+  });
+  return {
+    advance: (ms) => {
+      now += ms;
+      const due = [...pending.entries()];
+      pending.clear();
+      act(() => {
+        for (const [, cb] of due) cb(now);
+      });
+    },
+  };
+}
+
+const layerCount = (container: HTMLElement): number =>
+  container.querySelectorAll('svg[role="group"]').length;
+
+describe('Sunburst zoom animation', () => {
+  it('keeps two layers while the geometry tween runs, then unmounts the old one', () => {
+    const frames = stubFrames();
     loadScan();
     const { container } = render(<Sunburst />);
-    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(1);
+    expect(layerCount(container)).toBe(1);
 
     fireEvent.click(arcs(container, 1)[0]!);
-    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(2);
+    expect(layerCount(container)).toBe(2);
 
-    act(() => {
-      vi.advanceTimersByTime(249);
-    });
-    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(2);
+    frames.advance(0);
+    frames.advance(200);
+    expect(layerCount(container)).toBe(2);
 
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(1);
+    frames.advance(260);
+    expect(layerCount(container)).toBe(1);
+  });
+
+  it('squeezes the new arcs into the clicked wedge, then sweeps them to their final shape', () => {
+    const frames = stubFrames();
+    loadScan();
+    const { container } = render(<Sunburst />);
+    const clicked = arcs(container, 1)[0]!;
+    const id = clicked.getAttribute('data-arc-id')!;
+    const clickedD = clicked.getAttribute('d');
+
+    fireEvent.click(clicked);
+
+    const incoming = topSvg(container);
+    const focusArc = incoming.querySelector<SVGPathElement>(`path[data-arc-id="${id}"]`)!;
+    // Frame 0: the new focus ring sits exactly where the clicked segment was.
+    expect(focusArc.getAttribute('d')).toBe(clickedD);
+    const layerOf = (svg: Element): HTMLElement => svg.parentElement!;
+    const outgoing = container.querySelectorAll('svg[role="group"]')[0]!;
+    frames.advance(0);
+    frames.advance(150);
+    const mid = focusArc.getAttribute('d');
+    expect(mid).not.toBe(clickedD);
+    expect(Number(layerOf(outgoing).style.opacity)).toBeLessThan(1);
+
+    frames.advance(400);
+    expect(layerCount(container)).toBe(1);
+    expect(
+      topSvg(container).querySelector(`path[data-arc-id="${id}"]`)?.getAttribute('d'),
+    ).not.toBe(clickedD);
+    expect(layerOf(topSvg(container)).style.opacity).toBe('');
   });
 
   it('an interrupted zoom never mounts more than two layers', () => {
-    vi.useFakeTimers();
+    const frames = stubFrames();
     loadScan();
     const { container } = render(<Sunburst />);
 
     for (let step = 0; step < 3; step += 1) {
       fireEvent.click(arcs(container, 1)[0]!);
-      expect(container.querySelectorAll('svg[role="group"]').length).toBeLessThanOrEqual(2);
+      expect(layerCount(container)).toBeLessThanOrEqual(2);
+      frames.advance(50);
     }
-    act(() => {
-      vi.advanceTimersByTime(250);
-    });
-    expect(container.querySelectorAll('svg[role="group"]')).toHaveLength(1);
+    frames.advance(500);
+    expect(layerCount(container)).toBe(1);
   });
 
-  it('applies no transition class under prefers-reduced-motion', () => {
-    vi.useFakeTimers();
+  it('a same-focus relayout does not animate', () => {
+    const frames = stubFrames();
+    const scan = buildFixtureScan();
+    loadScan(scan);
+    const { container } = render(<Sunburst />);
+    act(() => {
+      useScanStore.setState({ result: { ...scan, scannedAt: scan.scannedAt + 1 } });
+    });
+    frames.advance(20);
+    expect(layerCount(container)).toBe(1);
+  });
+
+  it('switches instantly under prefers-reduced-motion', () => {
+    const frames = stubFrames();
     stubMatchMedia(true);
     loadScan();
     const { container } = render(<Sunburst />);
+    const clicked = arcs(container, 1)[0]!;
+    const id = clicked.getAttribute('data-arc-id')!;
 
-    fireEvent.click(arcs(container, 1)[0]!);
+    fireEvent.click(clicked);
 
-    const svgs = container.querySelectorAll('svg[role="group"]');
-    expect(svgs).toHaveLength(1);
-    // The crossfade classes live on the layer wrapper around the svg.
-    expect(svgs[0]!.parentElement?.getAttribute('class')).not.toMatch(/fade/i);
+    expect(layerCount(container)).toBe(1);
+    expect(
+      topSvg(container).querySelector('path[data-depth="0"]')?.getAttribute('data-arc-id'),
+    ).toBe(id);
+    expect(topSvg(container).parentElement?.style.opacity).toBe('');
+    frames.advance(500);
+    expect(layerCount(container)).toBe(1);
+  });
+});
+
+describe('Sunburst drilling', () => {
+  it('clicking a leaf (no children) does not zoom', () => {
+    const scan = buildFixtureScan();
+    // Without a breakdown a worktree has nothing inside it.
+    loadScan({ ...scan, worktrees: scan.worktrees.map((item) => ({ ...item, breakdown: [] })) });
+    const { container } = render(<Sunburst />);
+    const leaf = topSvg(container).querySelector<SVGPathElement>(
+      `path[data-arc-id="${scan.worktrees[0]!.itemId}"]`,
+    );
+    if (leaf === null) throw new Error('the first worktree is not drawn in the root layout');
+
+    fireEvent.click(leaf);
+
+    expect(useUiStore.getState().zoomRootId).toBeNull();
+    expect(layerCount(container)).toBe(1);
+  });
+
+  it('keeps drilling deeper while the data goes deeper', () => {
+    stubFrames();
+    loadScan();
+    const { container } = render(<Sunburst />);
+    let levels = 0;
+    for (let step = 0; step < 12; step += 1) {
+      const before = useUiStore.getState().zoomRootId;
+      for (const el of arcs(container, 1)) {
+        fireEvent.click(el);
+        if (useUiStore.getState().zoomRootId !== before) break;
+      }
+      if (useUiStore.getState().zoomRootId === before) break;
+      levels += 1;
+    }
+    expect(levels).toBeGreaterThanOrEqual(5);
   });
 });
 

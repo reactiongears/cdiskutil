@@ -219,12 +219,14 @@ function compareNodes(
   return a.data.id < b.data.id ? -1 : a.data.id > b.data.id ? 1 : 0;
 }
 
-interface ArcDatum {
+/** The four numbers that place one arc. */
+export interface ArcGeometry {
   startAngle: number;
   endAngle: number;
   innerRadius: number;
   outerRadius: number;
 }
+type ArcDatum = ArcGeometry;
 
 const arcPath = d3Arc<ArcDatum>()
   .startAngle((d) => d.startAngle)
@@ -232,6 +234,11 @@ const arcPath = d3Arc<ArcDatum>()
   .innerRadius((d) => d.innerRadius)
   .outerRadius((d) => d.outerRadius)
   .digits(2);
+
+/** SVG path data for an arc placed by `geometry` (used per frame by the zoom animation). */
+export function arcPathData(geometry: ArcGeometry): string {
+  return arcPath(geometry) ?? '';
+}
 
 /**
  * Lays out the sunburst for `focusId` (the root's id, any node id, or `<parentId>/~small`).
@@ -285,4 +292,70 @@ export function layoutSunburst(root: SunburstNode, focusId: string, opts?: Layou
     arcs.push(a);
   }
   return arcs;
+}
+
+export interface ChildSummary {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  itemId?: string;
+  /** True when zooming into the node would show something (it has children). */
+  hasChildren: boolean;
+  merged: boolean;
+}
+
+export interface NodeSummary extends ChildSummary {
+  /** Children the chart draws as their own segments at this scale, biggest first. */
+  children: ChildSummary[];
+  /** The children the chart folds into a "smaller objects…" sliver, or null when none merge. */
+  smaller: { id: string; count: number; sizeBytes: number } | null;
+}
+
+function summaryOf(n: Norm): ChildSummary {
+  const out: ChildSummary = {
+    id: n.id,
+    name: n.name,
+    sizeBytes: n.value,
+    hasChildren: n.children.length > 0,
+    merged: n.merged,
+  };
+  if (n.itemId !== undefined) out.itemId = n.itemId;
+  return out;
+}
+
+/**
+ * What is inside `nodeId`, as the chart sees it when zoomed to `focusId`: its children biggest
+ * first, with the slivers folded into one "smaller objects…" entry by the same rule the layout
+ * uses (so its id zooms to the same merged node). Independent of the ring cap, so a node whose
+ * children are not drawn yet still lists them. `focusContextId` is the focus a merged `focusId`
+ * was displayed in. Null for an unknown node.
+ */
+export function summarizeNode(
+  root: SunburstNode,
+  nodeId: string,
+  focusId: string,
+  focusContextId?: string,
+): NodeSummary | null {
+  const o = resolveOptions(undefined);
+  const index = new Map<string, Norm>();
+  const rootNorm = normalize(root, index);
+  if (rootNorm.value <= 0) return null;
+  const focus = resolveFocus(focusId, focusContextId, rootNorm, index, o) ?? rootNorm;
+  const node = resolveFocus(nodeId, focusId, rootNorm, index, o);
+  if (node === null) return null;
+  const { keep, small } =
+    node.children.length > 0 ? splitSmall(node, focus.value, o) : { keep: [], small: [] };
+  const sorted = [...keep].sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
+  return {
+    ...summaryOf(node),
+    children: sorted.map(summaryOf),
+    smaller:
+      small.length === 0
+        ? null
+        : {
+            id: `${node.id}${SMALL_SUFFIX}`,
+            count: small.length,
+            sizeBytes: small.reduce((total, c) => total + c.value, 0),
+          },
+  };
 }

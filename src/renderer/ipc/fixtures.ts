@@ -33,7 +33,7 @@ export const FIXTURE_SCANNED_AT = Date.UTC(2026, 11, 9, 15, 0, 0);
 export interface FixtureData {
   worktrees: WorktreeItem[];
   dockerItems: DockerItem[];
-  /** Size trees (depth 3) keyed by worktree itemId; worktrees without a size have none. */
+  /** Size trees keyed by worktree itemId; worktrees without a size have none. */
   trees: Record<string, SizeNode>;
 }
 
@@ -61,7 +61,48 @@ const PROFILES: Record<Profile, readonly Spec[]> = {
           '.pnpm',
           85,
           [
-            ['next@15.1.4', 30],
+            [
+              'next@15.1.4',
+              30,
+              [
+                [
+                  'node_modules',
+                  100,
+                  [
+                    [
+                      'next',
+                      100,
+                      [
+                        [
+                          'dist',
+                          100,
+                          [
+                            [
+                              'server',
+                              55,
+                              [
+                                ['lib', 60],
+                                ['app-render', 25],
+                                ['web', 15],
+                              ],
+                            ],
+                            [
+                              'compiled',
+                              35,
+                              [
+                                ['webpack', 70],
+                                ['babel', 30],
+                              ],
+                            ],
+                            ['client', 10],
+                          ],
+                        ],
+                      ],
+                    ],
+                  ],
+                ],
+              ],
+            ],
             ['@swc+core-darwin-arm64@1.10.1', 18],
             ['typescript@5.7.2', 14],
             ['react-dom@19.0.0', 6],
@@ -258,8 +299,26 @@ function isBuildDirName(value: string): value is (typeof BUILD_DIR_NAMES)[number
   return (BUILD_DIR_NAMES as readonly string[]).includes(value);
 }
 
+/** The scan contract allows 20 breakdown entries today (a later change raises it to 400). */
+const BREAKDOWN_MAX_ENTRIES = 20;
+const BREAKDOWN_MAX_DEPTH = 8;
+
+/**
+ * The size tree as flat, relative-path entries up to 8 levels deep: the biggest entries, so every
+ * kept entry's parent is kept too (a parent is never smaller than its child).
+ */
 function breakdownOf(tree: SizeNode): BreakdownEntry[] {
-  return (tree.children ?? []).slice(0, 20).map((c) => ({ path: c.name, sizeBytes: c.sizeBytes }));
+  const all: (BreakdownEntry & { depth: number })[] = [];
+  const visit = (node: SizeNode, prefix: string, depth: number): void => {
+    for (const child of node.children ?? []) {
+      const path = prefix === '' ? child.name : `${prefix}/${child.name}`;
+      all.push({ path, sizeBytes: child.sizeBytes, depth });
+      if (depth < BREAKDOWN_MAX_DEPTH) visit(child, path, depth + 1);
+    }
+  };
+  visit(tree, '', 1);
+  all.sort((x, y) => y.sizeBytes - x.sizeBytes || x.depth - y.depth);
+  return all.slice(0, BREAKDOWN_MAX_ENTRIES).map(({ path, sizeBytes }) => ({ path, sizeBytes }));
 }
 
 function buildDirsOf(tree: SizeNode): BuildDirEntry[] {

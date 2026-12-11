@@ -93,8 +93,7 @@ export function freshness(scannedAt: Instant, now: Instant, ttlMs: number): Fres
 
   const ageMs = Math.max(0, toMs(now) - toMs(scannedAt));
   const expired = ageMs >= ttlMs;
-  const ageText =
-    ageMs < MINUTE_MS ? 'Scanned just now' : `Scanned ${formatDuration(ageMs)} ago`;
+  const ageText = ageMs < MINUTE_MS ? 'Scanned just now' : `Scanned ${formatDuration(ageMs)} ago`;
   const remainingText = expired ? 'expired' : `fresh for ${formatDuration(ttlMs - ageMs)}`;
 
   return { ageText, remainingText, expired };
