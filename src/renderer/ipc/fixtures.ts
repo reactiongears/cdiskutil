@@ -2,6 +2,7 @@
 // result of evaluateSafety (never a hand-written verdict), so fixtures cannot disagree with the
 // policy. Builders return fresh objects on every call; nothing here is shared mutable state.
 import {
+  BREAKDOWN_MAX_ENTRIES,
   BUILD_DIR_NAMES,
   makeDockerId,
   makeWorktreeId,
@@ -299,8 +300,6 @@ function isBuildDirName(value: string): value is (typeof BUILD_DIR_NAMES)[number
   return (BUILD_DIR_NAMES as readonly string[]).includes(value);
 }
 
-/** The scan contract allows 20 breakdown entries today (a later change raises it to 400). */
-const BREAKDOWN_MAX_ENTRIES = 20;
 const BREAKDOWN_MAX_DEPTH = 8;
 
 /**

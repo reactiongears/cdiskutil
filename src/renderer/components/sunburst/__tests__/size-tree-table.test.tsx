@@ -5,16 +5,21 @@ import { buildHierarchy } from '@lib/sunburst/build-hierarchy';
 import { buildFixtureScan } from '../../../ipc/fixtures';
 import { countNodes, SizeTreeTable } from '../size-tree-table';
 
-const scan = buildFixtureScan();
+// Tree-grid behaviour, not data volume: a short breakdown per worktree keeps the expand-all
+// tests fast in jsdom (the full fixture carries hundreds of folders).
+const full = buildFixtureScan();
+const scan = {
+  ...full,
+  worktrees: full.worktrees.map((item) => ({ ...item, breakdown: item.breakdown.slice(0, 6) })),
+};
 
 function grid(): HTMLElement {
   return screen.getByRole('treegrid', { name: 'Disk usage by size' });
 }
 
 function bodyRows(): HTMLElement[] {
-  return within(grid())
-    .getAllByRole('row')
-    .filter((row) => row.hasAttribute('aria-level'));
+  // A selector, not getAllByRole: role queries are slow in jsdom on a fully expanded tree.
+  return [...grid().querySelectorAll<HTMLElement>('tr[aria-level]')];
 }
 
 function rowNamed(name: string): HTMLElement {
@@ -43,8 +48,8 @@ describe('SizeTreeTable', () => {
     render(<SizeTreeTable result={scan} />);
     const item = scan.worktrees[0];
     if (item === undefined) throw new Error('fixture has no worktrees');
-    // Expand every row, then find the item's row.
-    expandAll();
+    // Expand down to the worktree rows (root, category, repo), then find the item's row.
+    expandAll(3);
     const label = `${item.safety.verdict} · ${item.safety.tile.replace(/_/g, ' ')}`;
     expect(within(grid()).getAllByText(label).length).toBeGreaterThan(0);
     expect(bodyRows()[0]).toHaveTextContent('—');
@@ -125,12 +130,17 @@ describe('SizeTreeTable', () => {
   });
 });
 
-/** Presses Right on every collapsed row until nothing is collapsed. */
-function expandAll(): void {
-  for (let guard = 0; guard < 500; guard += 1) {
-    const collapsed = bodyRows().find((r) => r.getAttribute('aria-expanded') === 'false');
-    if (collapsed === undefined) return;
-    fireEvent.keyDown(collapsed, { key: 'ArrowRight' });
+/** Presses Right on every collapsed row (up to `maxLevel`) until none is left. */
+function expandAll(maxLevel = Number.POSITIVE_INFINITY): void {
+  // One pass expands every row collapsed so far; the next pass picks up the newly shown ones.
+  for (let guard = 0; guard < 50; guard += 1) {
+    const collapsed = bodyRows().filter(
+      (r) =>
+        r.getAttribute('aria-expanded') === 'false' &&
+        Number(r.getAttribute('aria-level')) <= maxLevel,
+    );
+    if (collapsed.length === 0) return;
+    for (const row of collapsed) fireEvent.keyDown(row, { key: 'ArrowRight' });
   }
   throw new Error('rows kept collapsing');
 }
