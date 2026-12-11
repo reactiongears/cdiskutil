@@ -39,7 +39,12 @@ function completionText(message: ChatMessage | undefined): string {
 
 // The dock (chat-dock.tsx) keeps one instance mounted across navigation, so the conversation
 // kept here and in chatStore survives route changes.
-export function ChatPanel(): ReactNode {
+export interface ChatPanelProps {
+  /** Collapses the dock; when given, the header shows a collapse button. */
+  onCollapse?: () => void;
+}
+
+export function ChatPanel({ onCollapse }: ChatPanelProps = {}): ReactNode {
   const client = useClient();
   const order = useChatStore((state) => state.order);
   const messages = useChatStore((state) => state.messages);
@@ -200,6 +205,30 @@ export function ChatPanel(): ReactNode {
         </svg>
         <h2 className={styles.title}>Ask Claude</h2>
         <span className={styles.note}>Your Claude subscription</span>
+        {onCollapse ? (
+          <button
+            type="button"
+            className={styles.collapse}
+            aria-label="Collapse chat"
+            aria-controls="chat-dock"
+            title="Collapse chat"
+            onClick={onCollapse}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        ) : null}
       </div>
 
       <div className={styles.transcript} ref={transcriptRef}>

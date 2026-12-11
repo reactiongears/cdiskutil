@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { App } from '../app';
 import { AppHeader } from '../components/app-header';
-import { ChatDock } from '../components/chat/chat-dock';
+import { CHAT_COLLAPSED_KEY, ChatDock } from '../components/chat/chat-dock';
 import { IpcErrorStates } from '../components/ipc-error-states';
 import { NoticeBanner } from '../components/notice-banner';
 import { CANCELLED_NOTICE, ScanProgressOverlay } from '../components/scan-progress-overlay';
@@ -180,10 +180,36 @@ describe('AppHeader freshness', () => {
 
 describe('Chat dock', () => {
   it('stays docked at wide widths', () => {
+    window.localStorage.removeItem(CHAT_COLLAPSED_KEY);
     stubMatchMedia(false);
     render(withClient(<ChatDock />));
     expect(screen.queryByRole('button', { name: 'Ask Claude' })).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Ask Claude' })).toBeVisible();
+  });
+
+  it('collapses to a rail at wide widths, remembers it, and expands again', async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem(CHAT_COLLAPSED_KEY);
+    stubMatchMedia(false);
+    const { unmount } = render(withClient(<ChatDock />));
+
+    const dock = screen.getByRole('complementary', { name: 'Ask Claude' });
+    await user.click(screen.getByRole('button', { name: 'Collapse chat' }));
+    expect(dock).not.toBeVisible();
+    expect(dock.isConnected).toBe(true);
+    expect(window.localStorage.getItem(CHAT_COLLAPSED_KEY)).toBe('1');
+    unmount();
+
+    // The next launch starts collapsed.
+    render(withClient(<ChatDock />));
+    const rail = screen.getByRole('button', { name: 'Ask Claude' });
+    expect(rail).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('complementary', { hidden: true })).not.toBeVisible();
+
+    await user.click(rail);
+    expect(screen.getByRole('complementary', { name: 'Ask Claude' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Ask Claude' })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(CHAT_COLLAPSED_KEY)).toBeNull();
   });
 
   it('collapses to a toggle below 1100 px and keeps the panel mounted', async () => {

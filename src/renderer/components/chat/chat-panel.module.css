@@ -24,6 +24,32 @@
   font-size: 12px;
 }
 
+.collapse {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  color: var(--color-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.collapse:hover {
+  color: var(--color-text);
+  background: var(--color-raised);
+  border-color: var(--color-border);
+}
+
+.collapse:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
 .transcript {
   display: flex;
   flex: 1 1 auto;
