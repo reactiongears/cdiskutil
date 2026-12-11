@@ -17,6 +17,7 @@ import {
   ScanningState,
 } from './overview-states';
 import { SafetyTiles } from './safety-tiles';
+import { ZoomBreadcrumb } from './zoom-breadcrumb';
 import styles from './overview.module.css';
 
 function plural(count: number, one: string, many: string): string {
@@ -76,7 +77,10 @@ function OverviewContent({ result }: { result: ScanResult }): ReactNode {
         </h1>
         <p className={styles.subline}>{parts.join(' · ')}</p>
       </div>
-      <ViewToggle mode={mode} onChange={setMode} />
+      <div className={styles.toolbar}>
+        <ViewToggle mode={mode} onChange={setMode} />
+        {mode === 'chart' ? <ZoomBreadcrumb result={result} /> : null}
+      </div>
       {mode === 'chart' ? (
         <div className={styles.visual}>
           <div className={styles.chart}>

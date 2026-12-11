@@ -71,6 +71,129 @@
 }
 
 /* Chart / List switch */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Breadcrumb: where the chart is zoomed (DaisyDisk-style arrow segments). */
+.crumbBar {
+  display: flex;
+  flex: 1 1 320px;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.crumbNav {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.crumbArrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.crumbArrow:hover:not(:disabled) {
+  background: var(--color-raised);
+  border-color: var(--color-border);
+}
+
+.crumbArrow:disabled {
+  color: var(--color-muted);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.crumbArrow:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.crumbs {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumb {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 36px;
+  margin-left: -6px;
+  background: var(--color-raised);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%, 9px 50%);
+}
+
+.crumbFirst {
+  margin-left: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%);
+}
+
+.crumb:last-child {
+  flex-shrink: 0;
+  max-width: 260px;
+}
+
+.crumbOn {
+  background: var(--color-accent);
+}
+
+.crumbLabel {
+  overflow: hidden;
+  max-width: 200px;
+  padding: 5px 16px 5px 18px;
+  color: var(--color-text-soft);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.crumbFirst .crumbLabel {
+  padding-left: 12px;
+}
+
+.crumb:not(.crumbOn):hover {
+  background: var(--color-border-strong);
+}
+
+.crumb:not(.crumbOn) .crumbLabel:hover {
+  color: var(--color-text-strong);
+}
+
+.crumbLabel:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+}
+
+.crumbOn .crumbLabel {
+  max-width: 260px;
+  color: var(--color-accent-ink);
+  font-weight: 600;
+  cursor: default;
+}
+
 .viewToggle {
   display: inline-flex;
   align-self: flex-start;

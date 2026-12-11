@@ -94,7 +94,7 @@ describe('Sunburst zoom and keys', () => {
     ).toBe(id);
   });
 
-  it('Escape, Backspace and the Zoom out button return to the parent', () => {
+  it('Escape and Backspace return to the parent', () => {
     loadScan();
     const { container } = render(<Sunburst />);
     fireEvent.click(arcs(container, 1)[0]!);
@@ -106,11 +106,6 @@ describe('Sunburst zoom and keys', () => {
     fireEvent.click(arcs(container, 1)[0]!);
     fireEvent.keyDown(region(), { key: 'Backspace' });
     expect(useUiStore.getState().zoomRootId).toBeNull();
-
-    fireEvent.click(arcs(container, 1)[0]!);
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
-    expect(useUiStore.getState().zoomRootId).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Zoom out' })).not.toBeInTheDocument();
   });
 
   it('clicking the centre zooms out one level', () => {

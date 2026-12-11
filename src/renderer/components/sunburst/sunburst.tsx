@@ -313,7 +313,7 @@ function SunburstLayer({
 /**
  * Disk usage sunburst. Reads the scan result and uiStore.zoomRootId. Clicking a segment that has
  * something inside zooms into it (a leaf does nothing); the centre or the innermost ring zooms
- * out; Escape, Backspace and the "Zoom out" button also zoom out. The segments are buttons with
+ * out; Escape and Backspace also zoom out (the breadcrumb above the chart can go further). The segments are buttons with
  * a roving tabindex (see useRovingFocus): one tab stop, arrows move around the rings, Enter
  * zooms and focus follows into the new layer. Key handling is scoped to this container.
  * The chart only writes uiStore.inspectId (the segment under the pointer or focus) for the
@@ -572,11 +572,6 @@ export function Sunburst(): ReactNode {
           />
         ))}
       </div>
-      {focusId === ROOT_ID ? null : (
-        <button type="button" className={styles.zoomOut} onClick={zoomOut}>
-          Zoom out
-        </button>
-      )}
     </div>
   );
 }
